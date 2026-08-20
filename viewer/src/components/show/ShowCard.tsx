@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Play, Plus, Check, ThumbsUp, ChevronDown } from 'lucide-react';
 import type { CatalogueShow } from '../../types/catalog';
@@ -22,8 +23,34 @@ export function ShowCard({ show }: ShowCardProps) {
     });
   });
 
+  const [transformOrigin, setTransformOrigin] = useState<'center' | 'left' | 'right'>('center');
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  const handleMouseEnter = () => {
+    if (cardRef.current) {
+      const rect = cardRef.current.getBoundingClientRect();
+      const viewportWidth = window.innerWidth;
+      
+      // If close to the left edge
+      if (rect.left < 60) {
+        setTransformOrigin('left');
+      } 
+      // If close to the right edge
+      else if (viewportWidth - rect.right < 60) {
+        setTransformOrigin('right');
+      } 
+      else {
+        setTransformOrigin('center');
+      }
+    }
+  };
+
   return (
-    <div className="relative group w-[120px] sm:w-[150px] md:w-[180px] lg:w-[220px] aspect-[2/3] rounded-md flex-none">
+    <div 
+      ref={cardRef}
+      onMouseEnter={handleMouseEnter}
+      className="relative group w-[120px] sm:w-[150px] md:w-[180px] lg:w-[220px] aspect-[2/3] rounded-md flex-none"
+    >
       {/* Base Image (Static) */}
       <div className="w-full h-full rounded-md overflow-hidden bg-[#18181D]">
         <ImageWithFallback 
@@ -35,7 +62,10 @@ export function ShowCard({ show }: ShowCardProps) {
       </div>
 
       {/* Hover Expandable Card */}
-      <div className="absolute top-0 left-0 w-full rounded-md shadow-[0_0_20px_rgba(0,0,0,0.8)] opacity-0 group-hover:opacity-100 invisible group-hover:visible transition-all duration-300 delay-300 transform group-hover:scale-125 z-50 bg-[#141414]">
+      <div 
+        className="absolute top-0 left-0 w-full rounded-md shadow-[0_0_20px_rgba(0,0,0,0.8)] opacity-0 group-hover:opacity-100 invisible group-hover:visible transition-all duration-300 delay-300 transform group-hover:scale-125 z-50 bg-[#141414]"
+        style={{ transformOrigin }}
+      >
         {/* Aspect ratio container matching base, then expands downwards */}
         <Link to={`/show/${show.slug}`} className="block relative aspect-[16/9] w-full overflow-hidden rounded-t-md bg-[#18181D]">
           <ImageWithFallback 
