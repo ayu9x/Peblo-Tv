@@ -1,13 +1,15 @@
-import { useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useForm } from 'react-hook-form';
 
-import { fetchShow, updateShow, createShow, deleteShow, type Show } from '../api/client';
+import { fetchShow, updateShow, createShow, deleteShow, deleteEpisode, type Show } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { ArtworkUploadCard } from '../components/artwork/ArtworkUploadCard';
+import { EpisodeEditor } from '../components/episodes/EpisodeEditor';
+import { Dialog, DialogContent } from '../components/ui/dialog';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
@@ -48,9 +50,15 @@ type ShowFormValues = z.infer<typeof showSchema>;
 export default function ShowEdit() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = searchParams.get('tab') || 'overview';
+
   const queryClient = useQueryClient();
   const { isEditor } = useAuth();
   const isNew = id === 'new';
+
+  const [episodeEditorOpen, setEpisodeEditorOpen] = useState(false);
+  const [selectedEpisode, setSelectedEpisode] = useState<any>(undefined);
 
   const { data: show, isLoading } = useQuery<Show>({
     queryKey: ['show', id],
@@ -94,13 +102,17 @@ export default function ShowEdit() {
       }
       return updateShow(Number(id), payload);
     },
-    onSuccess: (savedShow) => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['shows'] });
       queryClient.invalidateQueries({ queryKey: ['show', id] });
+      
       if (isNew) {
-        navigate(`/shows/${savedShow.id}`);
+        navigate(`/shows/${data.id}`, { replace: true });
       }
     },
+    onError: (err: any) => {
+      alert(`Failed to save show: ${err?.response?.data?.detail || err.message}`);
+    }
   });
 
   const deleteMutation = useMutation({
@@ -109,6 +121,9 @@ export default function ShowEdit() {
       queryClient.invalidateQueries({ queryKey: ['shows'] });
       navigate('/shows');
     },
+    onError: (err: any) => {
+      alert(`Failed to delete show: ${err?.response?.data?.detail || err.message}`);
+    }
   });
 
   const onSubmit = (data: ShowFormValues) => {
@@ -167,9 +182,8 @@ export default function ShowEdit() {
               variant="destructive"
               size="sm"
               onClick={() => {
-                if (confirm('Delete this show and all its episodes?')) {
-                  deleteMutation.mutate();
-                }
+                // Removed native confirm() as it gets blocked in preview iframes
+                deleteMutation.mutate();
               }}
             >
               <Trash2 className="h-4 w-4 mr-2" /> Delete
@@ -177,7 +191,14 @@ export default function ShowEdit() {
           )}
           <Button
             size="sm"
-            onClick={form.handleSubmit(onSubmit)}
+            onClick={form.handleSubmit(onSubmit, () => {
+              // Switch back to overview tab if validation fails
+              const tabsList = document.querySelector('[role="tablist"]');
+              if (tabsList) {
+                const overviewTab = tabsList.querySelector('[value="overview"]') as HTMLElement;
+                if (overviewTab) overviewTab.click();
+              }
+            })}
             disabled={saveMutation.isPending}
           >
             <Save className="h-4 w-4 mr-2" />
@@ -187,11 +208,11 @@ export default function ShowEdit() {
       </div>
 
       <div className="p-8 flex-1 overflow-y-auto">
-        <Tabs defaultValue="overview" className="max-w-5xl mx-auto">
+        <Tabs defaultValue={activeTab} value={activeTab} onValueChange={(v) => setSearchParams({ tab: v })} className="max-w-5xl mx-auto">
           <TabsList className="mb-6">
             <TabsTrigger value="overview">Overview</TabsTrigger>
-            <TabsTrigger value="artwork">Artwork</TabsTrigger>
-            <TabsTrigger value="episodes">Seasons & Episodes</TabsTrigger>
+            <TabsTrigger value="artwork" disabled={isNew}>Artwork</TabsTrigger>
+            <TabsTrigger value="episodes" disabled={isNew}>Seasons & Episodes</TabsTrigger>
           </TabsList>
 
           <TabsContent value="overview">
@@ -249,21 +270,21 @@ export default function ShowEdit() {
                   </div>
 
                   <div className="space-y-3">
-                    <Label>Categories</Label>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+                    <Label className="text-base">Categories</Label>
+                    <div className="flex flex-wrap gap-2 pt-1">
                       {ALL_CATEGORIES.map(cat => (
-                        <div key={cat} className="flex items-center space-x-2">
+                        <label
+                          key={cat}
+                          className="relative flex cursor-pointer items-center justify-center rounded-full border border-border bg-background px-4 py-1.5 text-sm font-medium text-muted-foreground transition-all hover:bg-muted has-[:checked]:border-primary has-[:checked]:bg-primary/10 has-[:checked]:text-primary"
+                        >
                           <input
                             type="checkbox"
-                            id={`cat-${cat}`}
                             value={cat}
                             {...form.register('categories')}
-                            className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+                            className="peer sr-only"
                           />
-                          <Label htmlFor={`cat-${cat}`} className="font-normal capitalize cursor-pointer">
-                            {cat}
-                          </Label>
-                        </div>
+                          <span className="capitalize">{cat}</span>
+                        </label>
                       ))}
                     </div>
                   </div>
@@ -309,8 +330,15 @@ export default function ShowEdit() {
                   <h3 className="text-lg font-medium">Seasons & Episodes</h3>
                   <p className="text-sm text-muted-foreground">Manage the content hierarchy for this show.</p>
                 </div>
-                {/* Note: In a full app, this would open the Episode Editor dialog */}
-                <Button variant="outline">Add Episode</Button>
+                <Button 
+                  variant="outline" 
+                  onClick={() => {
+                    setSelectedEpisode(undefined);
+                    setEpisodeEditorOpen(true);
+                  }}
+                >
+                  Add Episode
+                </Button>
               </div>
 
               {isNew ? (
@@ -349,6 +377,7 @@ export default function ShowEdit() {
                                 <TableHead>Title</TableHead>
                                 <TableHead>Duration</TableHead>
                                 <TableHead>Language</TableHead>
+                                <TableHead className="w-[100px]"></TableHead>
                                 <TableHead>Status</TableHead>
                               </TableRow>
                             </TableHeader>
@@ -363,6 +392,36 @@ export default function ShowEdit() {
                                   <TableCell>
                                     <Badge variant="outline" className="uppercase text-xs">{ep.language}</Badge>
                                   </TableCell>
+                                  <TableCell className="text-right whitespace-nowrap">
+                                  <Button 
+                                    variant="ghost" 
+                                    size="sm" 
+                                    className="h-8 text-xs mr-2"
+                                    onClick={() => {
+                                      setSelectedEpisode(ep);
+                                      setEpisodeEditorOpen(true);
+                                    }}
+                                  >
+                                    Edit
+                                  </Button>
+                                  <Button 
+                                    variant="ghost" 
+                                    size="sm" 
+                                    className="h-8 text-xs text-destructive hover:bg-destructive/10"
+                                    onClick={async () => {
+                                      if (confirm(`Are you sure you want to delete "${ep.episode_title}"?`)) {
+                                        try {
+                                          await deleteEpisode(ep.id);
+                                          queryClient.invalidateQueries({ queryKey: ['show', id] });
+                                        } catch (err: any) {
+                                          alert(`Failed to delete episode: ${err?.response?.data?.detail || err.message}`);
+                                        }
+                                      }
+                                    }}
+                                  >
+                                    Delete
+                                  </Button>
+                                </TableCell>
                                   <TableCell>
                                     <Badge variant={ep.status === 'published' ? 'success' : 'secondary'} className="capitalize">
                                       {ep.status}
@@ -382,6 +441,18 @@ export default function ShowEdit() {
           </TabsContent>
         </Tabs>
       </div>
+
+      <Dialog open={episodeEditorOpen} onOpenChange={setEpisodeEditorOpen}>
+        <DialogContent className="max-w-2xl bg-transparent p-0 border-none shadow-none">
+          {show && (
+            <EpisodeEditor 
+              showId={show.id} 
+              episode={selectedEpisode} 
+              onClose={() => setEpisodeEditorOpen(false)} 
+            />
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

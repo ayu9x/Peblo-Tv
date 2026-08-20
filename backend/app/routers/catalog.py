@@ -69,6 +69,100 @@ async def publish(
         )
 
 
+@router.post("/admin/catalog/publish/dry-run")
+async def publish_dry_run(
+    user: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Generate a dry-run diff of the catalogue.
+    Returns unified diff text.
+    """
+    from app.services.publish import build_catalogue_json
+    import difflib
+
+    # Build new catalogue JSON
+    new_json_bytes, _, _ = await build_catalogue_json(db, triggered_by=user.role, version=0)
+    new_json_str = new_json_bytes.decode("utf-8")
+    new_lines = new_json_str.splitlines()
+
+    # Fetch current catalogue JSON
+    current_key = f"catalogue/{settings.CATALOGUE_FILENAME}"
+    old_data = await storage.get(current_key)
+    if old_data:
+        old_json_str = old_data.decode("utf-8")
+        old_lines = old_json_str.splitlines()
+    else:
+        old_lines = []
+
+    # Compute diff
+    diff = list(difflib.unified_diff(
+        old_lines, new_lines,
+        fromfile='Current Catalogue',
+        tofile='Pending Catalogue',
+        lineterm=''
+    ))
+
+    diff_text = '\n'.join(diff)
+    return {"diff": diff_text}
+
+@router.post("/admin/catalog/publish/{run_id}/rollback", response_model=PublishRunResponse)
+async def rollback_publish(
+    run_id: int,
+    user: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Rollback to a specific publish run version.
+    """
+    # Verify run exists and was successful
+    result = await db.execute(select(PublishRun).where(PublishRun.id == run_id))
+    target_run = result.scalar_one_or_none()
+    
+    if not target_run or target_run.status != PublishStatus.success:
+        raise HTTPException(status_code=400, detail="Invalid run ID or run was not successful.")
+
+    # Read the versioned catalogue
+    versioned_key = f"catalogue/catalogue_v{run_id}.json"
+    old_data = await storage.get(versioned_key)
+    if not old_data:
+        raise HTTPException(status_code=404, detail="Versioned catalogue file not found in storage.")
+
+    # Create new run for the rollback
+    from datetime import datetime
+    new_run = PublishRun(
+        triggered_by=user.role,
+        started_at=datetime.utcnow(),
+        status=PublishStatus.running,
+    )
+    db.add(new_run)
+    await db.flush()
+
+    try:
+        # Atomic update
+        current_key = f"catalogue/{settings.CATALOGUE_FILENAME}"
+        await storage.put(current_key, old_data, "application/json")
+        
+        # We also need to save it as the new versioned key
+        new_versioned_key = f"catalogue/catalogue_v{new_run.id}.json"
+        await storage.put(new_versioned_key, old_data, "application/json")
+
+        new_run.status = PublishStatus.success
+        new_run.finished_at = datetime.utcnow()
+        new_run.show_count = target_run.show_count
+        new_run.episode_count = target_run.episode_count
+        new_run.catalogue_path = current_key
+        new_run.catalogue_version = new_run.id
+        new_run.error_message = f"Rolled back to run {run_id}"
+        await db.commit()
+        return new_run
+    except Exception as e:
+        new_run.status = PublishStatus.failed
+        new_run.finished_at = datetime.utcnow()
+        new_run.error_message = str(e)
+        await db.commit()
+        raise HTTPException(status_code=500, detail="Rollback failed.")
+
 @router.get("/admin/catalog/runs", response_model=List[PublishRunResponse])
 async def list_publish_runs(
     page: int = Query(1, ge=1),
@@ -119,150 +213,96 @@ async def search_catalogue(
     category: Optional[str] = Query(None, description="Filter by category"),
     language: Optional[str] = Query(None, description="Filter by language"),
     section: Optional[str] = Query(None, description="Filter by section"),
-    db: AsyncSession = Depends(get_db),
 ):
     """
-    Server-side search across the catalogue.
-
-    `q` matches show title AND episode title AND category.
-    All filters compose with AND.
-
-    Implementation: PostgreSQL ILIKE for text matching.
-    At ~10K shows, consider adding GIN trigram indexes.
-    Beyond that, move to full-text search (tsvector) or Elasticsearch.
+    Server-side search across the published catalogue.
+    
+    Reads the current published catalogue JSON and filters it in-memory.
+    This guarantees that search results are perfectly consistent with the 
+    published state (Viewer UI will never see a 'Show Not Found' error for a search result).
     """
-    # Build base query — only published shows with sections
-    show_query = (
-        select(Show)
-        .where(Show.status == ContentStatus.published)
-        .where(Show.section.isnot(None))
-        .options(
-            selectinload(Show.seasons)
-            .selectinload(Season.episodes)
-            .selectinload(Episode.artworks),
-            selectinload(Show.artworks),
-        )
-    )
+    current_key = f"catalogue/{settings.CATALOGUE_FILENAME}"
+    data = await storage.get(current_key)
+    if not data:
+        return {
+            "sections": [],
+            "total_shows": 0,
+            "total_episodes": 0,
+            "filters": {"q": q, "category": category, "language": language, "section": section}
+        }
 
-    # Section filter
-    if section:
-        show_query = show_query.where(Show.section == section)
-
-    # Text search — q matches show title, episode title, or category
-    if q:
-        # Find show IDs that match via title
-        title_match = Show.title.ilike(f"%{q}%")
-
-        # Find show IDs that have matching episodes
-        ep_subquery = (
-            select(Episode.show_id)
-            .where(Episode.episode_title.ilike(f"%{q}%"))
-            .distinct()
-        )
-
-        # Find shows with matching categories (JSON contains)
-        # Using cast to text for ILIKE on JSON array
-        from sqlalchemy import cast, Text
-        cat_match = cast(Show.categories, Text).ilike(f"%{q}%")
-
-        show_query = show_query.where(
-            or_(
-                title_match,
-                Show.id.in_(ep_subquery),
-                cat_match,
-            )
-        )
-
-    # Category filter
-    if category:
-        from sqlalchemy import cast, Text
-        show_query = show_query.where(
-            cast(Show.categories, Text).ilike(f"%{category}%")
-        )
-
-    # Execute
-    result = await db.execute(show_query.order_by(Show.title))
-    shows = result.scalars().unique().all()
-
-    # Language filter — applied at episode level during response building
-    # Build response in catalogue format
-    from app.services.publish import _get_artwork_urls
-    from collections import defaultdict
-
-    sections_map = defaultdict(list)
+    catalogue = json.loads(data.decode("utf-8"))
+    
+    filtered_sections = []
+    total_shows = 0
     total_episodes = 0
-
-    for show in shows:
-        show_artwork = _get_artwork_urls(
-            [a for a in show.artworks if a.episode_id is None]
-        )
-        catalogue_seasons = []
-        for season in sorted(show.seasons, key=lambda s: s.season_number):
-            published_eps = [
-                ep for ep in season.episodes
-                if ep.status == ContentStatus.published
-            ]
-
-            if language:
-                published_eps = [ep for ep in published_eps if ep.language == language]
-
-            if not published_eps:
+    
+    q_lower = q.lower() if q else None
+    category_lower = category.lower() if category else None
+    
+    for sec in catalogue.get("sections", []):
+        if section and sec["section"] != section:
+            continue
+            
+        filtered_shows = []
+        for show in sec.get("shows", []):
+            # Category match
+            if category_lower:
+                if not any(category_lower in c.lower() for c in show.get("categories", [])):
+                    continue
+                    
+            # Q match (Show Title, Episode Title, Category)
+            if q_lower:
+                title_match = q_lower in show["title"].lower()
+                cat_match = any(q_lower in c.lower() for c in show.get("categories", []))
+                
+                ep_match = False
+                for season in show.get("seasons", []):
+                    for ep in season.get("episodes", []):
+                        if q_lower in ep["episode_title"].lower():
+                            ep_match = True
+                            break
+                    if ep_match:
+                        break
+                        
+                if not (title_match or cat_match or ep_match):
+                    continue
+            
+            # Language filter
+            filtered_seasons = []
+            for season in show.get("seasons", []):
+                filtered_episodes = []
+                for ep in season.get("episodes", []):
+                    if language and language not in ep.get("languages", []):
+                        continue
+                    filtered_episodes.append(ep)
+                    
+                if filtered_episodes:
+                    # copy season and replace episodes
+                    new_season = dict(season)
+                    new_season["episodes"] = filtered_episodes
+                    filtered_seasons.append(new_season)
+            
+            # If a language filter was applied and no episodes matched, skip the show
+            if language and not filtered_seasons:
                 continue
-
-            groups = defaultdict(list)
-            for ep in published_eps:
-                groups[ep.content_group].append(ep)
-
-            catalogue_episodes = []
-            for content_group, variants in sorted(groups.items(), key=lambda x: x[1][0].episode_number):
-                canonical = variants[0]
-                languages = sorted(set(v.language for v in variants))
-
-                all_artworks = []
-                for v in variants:
-                    all_artworks.extend(v.artworks)
-                ep_artwork = _get_artwork_urls(all_artworks)
-
-                catalogue_episodes.append({
-                    "episode_number": canonical.episode_number,
-                    "episode_title": canonical.episode_title,
-                    "duration_seconds": canonical.duration_seconds or 0,
-                    "languages": languages,
-                    "content_group": content_group,
-                    "is_trailer": season.season_number == 0,
-                    "artwork": ep_artwork,
-                })
-                total_episodes += 1
-
-            if catalogue_episodes:
-                catalogue_seasons.append({
-                    "season_number": season.season_number,
-                    "episodes": catalogue_episodes,
-                })
-
-        if catalogue_seasons:
-            sections_map[show.section].append({
-                "title": show.title,
-                "slug": show.slug,
-                "synopsis": show.synopsis,
-                "section": show.section,
-                "categories": show.categories or [],
-                "seasons": catalogue_seasons,
-                "artwork": show_artwork,
-            })
-
-    # Build response
-    section_order = {s: i for i, s in enumerate(ALLOWED_SECTIONS)}
-    sections = []
-    for sec in sorted(sections_map.keys(), key=lambda s: section_order.get(s, 999)):
-        sections.append({
-            "section": sec,
-            "shows": sorted(sections_map[sec], key=lambda s: s["title"]),
-        })
+                
+            # Copy show and replace seasons
+            new_show = dict(show)
+            new_show["seasons"] = filtered_seasons
+            filtered_shows.append(new_show)
+            total_shows += 1
+            for s in filtered_seasons:
+                total_episodes += len(s["episodes"])
+                
+        if filtered_shows:
+            new_sec = dict(sec)
+            new_sec["shows"] = filtered_shows
+            filtered_sections.append(new_sec)
 
     return {
-        "sections": sections,
-        "total_shows": sum(len(s["shows"]) for s in sections),
+        "sections": filtered_sections,
+        "total_shows": total_shows,
         "total_episodes": total_episodes,
         "filters": {
             "q": q,

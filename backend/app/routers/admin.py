@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, text
 from app.database import get_db
-from app.auth import require_editor, User
+from app.auth import require_editor, require_admin, User
 from app.models import PublishRun, PublishStatus
 from app.schemas import ValidationReport, HealthResponse
 from app.services.validation import build_validation_report
@@ -99,3 +99,33 @@ async def health_check(db: AsyncSession = Depends(get_db)):
         catalogue_stale=catalogue_stale,
         uptime_seconds=round(time.time() - _start_time, 1),
     )
+
+from typing import List, Any
+from pydantic import BaseModel
+
+class AuditLogResponse(BaseModel):
+    id: int
+    entity_type: str
+    entity_id: int
+    action: str
+    changed_by: str
+    changed_at: datetime
+    changes: Any
+
+    class Config:
+        from_attributes = True
+
+@router.get("/admin/audit-logs", response_model=List[AuditLogResponse])
+async def get_audit_logs(
+    limit: int = 50,
+    user: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Get the recent audit logs (Admin only)."""
+    from app.models import AuditLog
+    result = await db.execute(
+        select(AuditLog)
+        .order_by(AuditLog.changed_at.desc())
+        .limit(limit)
+    )
+    return result.scalars().all()

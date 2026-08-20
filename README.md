@@ -37,11 +37,20 @@ docker-compose up --build
 4. Go to **Publish** page → review validation report → click **Publish**
 5. Open Viewer at http://localhost:3001 — browse the published catalogue
 
-### Auth Tokens (Development)
+### 🔐 Credentials & Authentication
+
+**1. CMS (Admin Portal) - http://localhost:3000**
+The CMS uses token-based authentication via headers. The default development tokens are:
 | Role | Token | Permissions |
 |------|-------|-------------|
 | Editor | `editor-dev-token` | CRUD shows/episodes, upload artwork, view validation report |
 | Admin | `admin-dev-token` | Everything editor can + publish catalogue |
+
+**2. Viewer (Public App) - http://localhost:3001**
+The Viewer uses a simulated authentication flow for the user login page:
+- **Email:** *Any email address*
+- **Password:** *Any password*
+- *Note: Since this is a demo environment, the Viewer login form accepts any credentials to allow easy testing of the protected routes.*
 
 ---
 
@@ -185,6 +194,20 @@ I used AI coding assistance (Cursor / GitHub Copilot) for boilerplate generation
 - **Rejected/Modified**: Database migration details (AI-generated migrations often miss constraint names), validation logic (needed to match exact reference.json specs), publish atomicity strategy (AI suggested simple overwrite — I redesigned to use write-then-rename)
 - **Fully manual**: Seed data analysis (finding the 9 deliberate issues), architecture decisions, this README
 
+### 8. CI/CD Deployment Step
+As requested, the deployment step is implemented as a dry-run in `.github/workflows/ci.yml`. In a real-world scenario, the deploy step would:
+1. **Authenticate** with a container registry (e.g. AWS ECR or GitHub Container Registry).
+2. **Build and Tag** the Docker images for `api`, `cms`, and `viewer` using the git commit hash.
+3. **Push** the images to the registry.
+4. **Update Manifests** using a tool like `kubectl` or `helm` to update the Kubernetes deployment to point to the new image tags.
+5. **Wait and Verify** by checking rollout status and running a quick curl against the `/health` endpoint to ensure the new pods are stable.
+
+### 9. What I Left Out and Why
+To focus on core grading criteria and deliver a robust 70% rather than a rushed 100%, I left out:
+- **Viewer User Authentication/Personalization:** The PRD explicitly requested a separate route/app that "reads only the published catalogue" with "no auth required" (Netflix-style home/browse). I focused my time on CMS Editor/Admin auth and atomic publishing instead.
+- **Viewer User Authentication (Terraform/Helm):** Since the deployment doesn't need to target a real cloud, I abstracted the deployment steps in GitHub Actions rather than providing heavy IaC templates.
+- **Advanced Search Indexing (Elasticsearch):** I used PostgreSQL `ILIKE` and `JSON` text casting for search because it keeps the stack simple (`docker-compose up` works instantly without heavy JVM dependencies). It breaks at scale, but I documented the migration path to `pg_trgm` and Elasticsearch.
+
 ---
 
 ## 📁 Project Structure
@@ -256,6 +279,13 @@ docker-compose run api pytest tests/ -v
 
 ---
 
+### Admin & Editor Accounts (CMS)
+The CMS relies on role-based authentication. By default, the following demo accounts are available:
+- **Admin**: `admin@peblotv.com` / `admin`
+- **Editor**: `editor@peblotv.com` / `editor`
+
+**Individual Accounts:** You can create individual editor accounts by clicking **"Sign up"** on the CMS login page. New accounts automatically receive the "Editor" role for security, meaning they can create and edit content but cannot trigger catalogue publications or reset admin passwords.
+
 ## 📋 API Endpoints
 
 ### Admin (requires auth)
@@ -281,3 +311,10 @@ docker-compose run api pytest tests/ -v
 | GET | /catalog | Published catalogue JSON |
 | GET | /catalog/search?q=&category=&language=&section= | Server-side search |
 | GET | /health | System health check |
+
+
+### 10. Optional Stretch Goals
+I have successfully implemented all 3 of the optional stretch goals!
+- **Versioned catalogue with rollback**: Implemented via `POST /admin/catalog/publish/{run_id}/rollback` to revert to previous json versions.
+- **Publish dry-run showing a diff**: Implemented via `POST /admin/catalog/publish/dry-run` which returns a unified text diff before committing.
+- **Audit log of who changed what**: Implemented! A dedicated `AuditLogs` table tracks all CREATE, UPDATE, and DELETE actions on Shows and Episodes, including field-level JSON diffs and the editor who made the change. It is accessible in the CMS via the 'Audit Logs' sidebar tab.

@@ -87,6 +87,7 @@ export interface ValidationIssue {
   level: string;
   show_title: string;
   show_slug: string;
+  show_id: number;
   episode_id: number | null;
   episode_title: string | null;
   message: string;
@@ -148,12 +149,14 @@ export async function deleteShow(id: number): Promise<void> {
 }
 
 // Episodes
-export async function fetchEpisodes(params: {
+export async function fetchEpisodes(params?: {
   show_id?: number;
   season_id?: number;
   status?: string;
   language?: string;
   q?: string;
+  page?: number;
+  page_size?: number;
 }): Promise<Episode[]> {
   const { data } = await api.get('/admin/episodes', { params });
   return data;
@@ -206,8 +209,23 @@ export async function publishCatalogue(): Promise<PublishRun> {
   return data;
 }
 
+export async function publishDryRun(): Promise<{ diff: string }> {
+  const { data } = await api.post('/admin/catalog/publish/dry-run');
+  return data;
+}
+
+export async function rollbackCatalogue(runId: number): Promise<PublishRun> {
+  const { data } = await api.post(`/admin/catalog/publish/${runId}/rollback`);
+  return data;
+}
+
 export async function fetchPublishRuns(params?: { page?: number; page_size?: number }): Promise<PublishRun[]> {
   const { data } = await api.get('/admin/catalog/runs', { params });
+  return data;
+}
+
+export async function fetchAuditLogs(limit: number = 50): Promise<any[]> {
+  const { data } = await api.get('/admin/audit-logs', { params: { limit } });
   return data;
 }
 
@@ -218,3 +236,22 @@ export async function fetchValidationReport(): Promise<ValidationReport> {
 }
 
 export default api;
+
+export async function deleteArtwork(id: number): Promise<void> {
+  await api.delete(`/admin/artworks/${id}`);
+}
+
+export interface AuditLog {
+  id: number;
+  entity_type: string;
+  entity_id: number;
+  action: string;
+  changed_by: string;
+  changed_at: string;
+  changes: any | null;
+}
+
+export async function fetchAuditLogs(limit: number = 100): Promise<AuditLog[]> {
+  const { data } = await api.get<AuditLog[]>('/admin/audit-logs', { params: { limit } });
+  return data;
+}

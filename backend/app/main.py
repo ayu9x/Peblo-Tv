@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from app.config import settings
 from app.database import engine, Base
 from app.seed import create_tables, seed_database
-from app.routers import shows, episodes, artwork, catalog, admin
+from app.routers import shows, episodes, artwork, catalog, admin, audit
 
 
 @asynccontextmanager
@@ -58,6 +58,7 @@ app.include_router(episodes.router)
 app.include_router(artwork.router)
 app.include_router(catalog.router)
 app.include_router(admin.router)
+app.include_router(audit.router)
 
 
 @app.get("/")

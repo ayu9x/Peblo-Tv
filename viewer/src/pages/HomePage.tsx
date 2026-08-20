@@ -1,76 +1,67 @@
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { fetchCatalogue, type Catalogue, type CatalogueShow } from '../api/client';
-import HeroBillboard from '../components/home/HeroBillboard';
-import ContentRow from '../components/home/ContentRow';
-import ShowModal from '../components/home/ShowModal';
-import { Loader2 } from 'lucide-react';
+import { useCatalog } from '../hooks/useCatalog';
+import { Hero } from '../components/home/Hero';
+import { ContentRow } from '../components/home/ContentRow';
+import { Top10Row } from '../components/home/Top10Row';
+import { HeroSkeleton, ContentRowSkeleton } from '../components/ui/Skeleton';
+import { ErrorState, EmptyState } from '../components/ui/States';
 
 export default function HomePage() {
-  const [selectedShow, setSelectedShow] = useState<CatalogueShow | null>(null);
-
-  const { data: catalogue, isLoading, isError } = useQuery<Catalogue>({
-    queryKey: ['catalogue'],
-    queryFn: fetchCatalogue,
-  });
+  const { data: catalogue, isLoading, isError, refetch } = useCatalog();
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="w-12 h-12 text-[#e50914] animate-spin" />
+      <div className="min-h-screen bg-[#0B0B0D]">
+        <HeroSkeleton />
+        <div className="mt-12">
+          <ContentRowSkeleton />
+          <ContentRowSkeleton />
+          <ContentRowSkeleton />
+        </div>
       </div>
     );
   }
 
-  if (isError || !catalogue) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center text-center px-4 pt-20">
-        <span className="text-6xl mb-4">📺</span>
-        <h2 className="text-3xl font-bold mb-2">No Catalogue Available</h2>
-        <p className="text-gray-400 max-w-md">
-          The content catalogue hasn't been published yet.<br />
-          Head to the CMS to publish your first catalogue.
-        </p>
-      </div>
-    );
+  if (isError) {
+    return <ErrorState onRetry={() => refetch()} />;
   }
 
-  // Find the featured hero show
-  const featuredSection = catalogue.sections.find((s) => s.section === 'featured');
-  const heroShow = featuredSection?.shows[0];
-  const sections = catalogue.sections;
+  if (!catalogue || catalogue.sections.length === 0 || catalogue.total_shows === 0) {
+    return <EmptyState />;
+  }
 
-  const handleShowClick = (show: CatalogueShow) => {
-    setSelectedShow(show);
-  };
+  // Find the first show in the catalogue to feature in the Hero
+  const featuredShow = catalogue.sections[0]?.shows[0];
 
   return (
-    <div className="pb-20">
-      {heroShow && (
-        <HeroBillboard 
-          show={heroShow} 
-          onPlayClick={() => handleShowClick(heroShow)}
-          onMoreInfoClick={() => handleShowClick(heroShow)}
-        />
-      )}
+    <div className="min-h-screen bg-[#0B0B0D] pb-16">
+      {featuredShow && <Hero show={featuredShow} />}
+      
+      <div className="relative z-20 space-y-8 md:space-y-12 pt-8">
+        {catalogue.sections.map((section, index) => {
+          if (section.shows.length === 0) return null;
+          
+          const title = section.section === 'default' ? 'Popular on Peblo TV' : section.section.charAt(0).toUpperCase() + section.section.slice(1);
+          
+          // Make the second row (index 1) a "Top 10" row just for demonstration
+          if (index === 1) {
+            return (
+              <Top10Row 
+                key={section.section} 
+                title={`Top 10 in your country today`} 
+                shows={section.shows} 
+              />
+            );
+          }
 
-      <div className="relative z-20 -mt-16 md:-mt-32 pb-12 flex flex-col gap-2 md:gap-4">
-        {sections.map((section) => (
-          <ContentRow
-            key={section.section}
-            title={section.section.charAt(0).toUpperCase() + section.section.slice(1)}
-            shows={section.shows}
-            onShowClick={handleShowClick}
-          />
-        ))}
+          return (
+            <ContentRow 
+              key={section.section} 
+              title={title} 
+              shows={section.shows} 
+            />
+          );
+        })}
       </div>
-
-      {selectedShow && (
-        <ShowModal 
-          show={selectedShow} 
-          onClose={() => setSelectedShow(null)} 
-        />
-      )}
     </div>
   );
 }

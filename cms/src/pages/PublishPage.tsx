@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { publishCatalogue, fetchValidationReport, fetchShows } from '../api/client';
+import { publishCatalogue, fetchValidationReport, fetchShows, publishDryRun } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '../components/ui/card';
 import { Button } from '../components/ui/button';
@@ -28,6 +29,12 @@ export default function PublishPage() {
       queryClient.invalidateQueries({ queryKey: ['validation-report'] });
       navigate('/publish/history');
     },
+  });
+
+  const [dryRunDiff, setDryRunDiff] = useState<string | null>(null);
+  const dryRunMutation = useMutation({
+    mutationFn: publishDryRun,
+    onSuccess: (data) => setDryRunDiff(data.diff),
   });
 
   if (!isAdmin) {
@@ -108,9 +115,17 @@ export default function PublishPage() {
             </div>
           )}
         </CardContent>
-        <CardFooter className="bg-muted/50 py-4 border-t">
+        <CardFooter className="bg-muted/50 py-4 border-t flex gap-4">
           <Button 
-            className="w-full sm:w-auto" 
+            variant="outline"
+            size="lg"
+            disabled={!isPublishable || dryRunMutation.isPending}
+            onClick={() => dryRunMutation.mutate()}
+          >
+            {dryRunMutation.isPending ? 'Computing Diff...' : 'Preview Changes'}
+          </Button>
+          <Button 
+            className="flex-1 sm:flex-none" 
             size="lg"
             disabled={!isPublishable || publishMutation.isPending}
             onClick={() => publishMutation.mutate()}
@@ -128,6 +143,22 @@ export default function PublishPage() {
         </CardFooter>
       </Card>
 
+      {dryRunDiff !== null && (
+        <Card>
+          <CardHeader>
+            <div className="flex justify-between items-center">
+              <CardTitle>Dry Run Diff</CardTitle>
+              <Button variant="ghost" size="sm" onClick={() => setDryRunDiff(null)}>Close</Button>
+            </div>
+            <CardDescription>Lines starting with + will be added, lines with - will be removed.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <pre className="text-xs font-mono bg-muted p-4 rounded overflow-auto max-h-[500px]">
+              {dryRunDiff || 'No changes detected. Catalogue is identical.'}
+            </pre>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

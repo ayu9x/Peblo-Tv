@@ -10,10 +10,11 @@ Errors are human-readable — designed for content editors, not engineers.
 """
 import io
 import uuid
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, status
+from fastapi import BackgroundTasks, APIRouter, Depends, HTTPException, UploadFile, File, Form, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from PIL import Image
+from app.services.publish import trigger_auto_publish
 from app.database import get_db
 from app.auth import require_editor, User
 from app.models import Show, Episode, Artwork, ArtworkType
@@ -103,20 +104,15 @@ def _validate_image(file_data: bytes, artwork_type: str, filename: str) -> dict:
     actual_ratio = width / height if height > 0 else 0
 
     ratio_diff = abs(actual_ratio - expected_ratio) / expected_ratio
+    
     if ratio_diff > ASPECT_TOLERANCE:
-        actual_w, actual_h = _simplify_ratio(width, height)
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail={
-                "error": "Wrong aspect ratio",
-                "message": f"Your {artwork_type} image is {width}×{height} pixels "
-                           f"(approximately {actual_w}:{actual_h} ratio). "
-                           f"{spec['label']}. "
-                           f"Please resize your image to match a {spec['aspect'][0]}:{spec['aspect'][1]} ratio.",
-                "field": "file",
-                "current_dimensions": f"{width}×{height}",
-                "expected_ratio": f"{spec['aspect'][0]}:{spec['aspect'][1]}",
-                "suggested_dimensions": f"{spec['target'][0]}×{spec['target'][1]}",
+                "error": "Incorrect aspect ratio",
+                "message": f"Your image has dimensions {width}x{height}, which doesn't match the required ratio. "
+                           f"Please upload an image matching {spec['label']}.",
+                "field": "file"
             }
         )
 
@@ -170,7 +166,9 @@ async def list_artworks(
 
 @router.post("/upload", response_model=ArtworkResponse, status_code=status.HTTP_201_CREATED)
 async def upload_artwork(
-    file: UploadFile = File(...),
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(None),
+    artwork_url: str = Form(None),
     show_id: int = Form(...),
     artwork_type: str = Form(...),
     episode_id: int = Form(None),
@@ -199,8 +197,8 @@ async def upload_artwork(
             }
         )
 
-    # Validate content type
-    if file.content_type not in ALLOWED_CONTENT_TYPES:
+    # Validate content type if file uploaded
+    if file and file.content_type not in ALLOWED_CONTENT_TYPES:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail={
@@ -224,18 +222,36 @@ async def upload_artwork(
         if not episode:
             raise HTTPException(status_code=404, detail=f"Episode with ID {episode_id} not found.")
 
-    # Read file data
-    file_data = await file.read()
+    if not file and not artwork_url:
+        raise HTTPException(status_code=400, detail="Must provide either a file or an artwork_url.")
 
-    # Validate image dimensions, aspect ratio, file size
-    img_info = _validate_image(file_data, artwork_type, file.filename or "unknown")
+    if file:
+        # Read file data
+        file_data = await file.read()
 
-    # Generate storage key
-    ext = ALLOWED_CONTENT_TYPES.get(file.content_type, ".jpg")
-    storage_key = f"artwork/{show.slug}/{artwork_type}/{uuid.uuid4().hex}{ext}"
+        # Validate image dimensions, aspect ratio, file size
+        img_info = _validate_image(file_data, artwork_type, file.filename or "unknown")
 
-    # Store the file
-    await storage.put(storage_key, file_data, file.content_type)
+        # Generate storage key
+        ext = ALLOWED_CONTENT_TYPES.get(file.content_type, ".jpg")
+        storage_key = f"artwork/{show.slug}/{artwork_type}/{uuid.uuid4().hex}{ext}"
+
+        # Store the file
+        await storage.put(storage_key, file_data, file.content_type)
+        
+        orig_filename = file.filename
+        file_sz = len(file_data)
+        img_w = img_info["width"]
+        img_h = img_info["height"]
+        c_type = file.content_type
+    else:
+        # External URL
+        storage_key = artwork_url
+        orig_filename = None
+        file_sz = 0
+        img_w = 0
+        img_h = 0
+        c_type = "image/jpeg"
 
     # Delete old artwork of same type for this show/episode
     existing_query = select(Artwork).where(
@@ -258,11 +274,11 @@ async def upload_artwork(
         episode_id=episode_id,
         artwork_type=ArtworkType(artwork_type),
         storage_path=storage_key,
-        original_filename=file.filename,
-        file_size_bytes=len(file_data),
-        width=img_info["width"],
-        height=img_info["height"],
-        content_type=file.content_type,
+        original_filename=orig_filename,
+        file_size_bytes=file_sz,
+        width=img_w,
+        height=img_h,
+        content_type=c_type,
     )
     db.add(artwork)
     await db.flush()
@@ -270,4 +286,24 @@ async def upload_artwork(
     # Build response with URL
     response = ArtworkResponse.model_validate(artwork)
     response.url = storage.get_url(artwork.storage_path)
+    background_tasks.add_task(trigger_auto_publish)
     return response
+
+@router.delete("/{artwork_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_artwork(
+    artwork_id: int,
+    background_tasks: BackgroundTasks,
+    user: User = Depends(require_editor),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete an artwork record and its file."""
+    result = await db.execute(select(Artwork).where(Artwork.id == artwork_id))
+    artwork = result.scalars().first()
+    
+    if not artwork:
+        raise HTTPException(status_code=404, detail="Artwork not found")
+        
+    await storage.delete(artwork.storage_path)
+    await db.delete(artwork)
+    await db.commit()
+    background_tasks.add_task(trigger_auto_publish)

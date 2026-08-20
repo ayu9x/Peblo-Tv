@@ -10,6 +10,7 @@ from sqlalchemy import (
     Column, Integer, String, Text, DateTime, ForeignKey, Enum,
     JSON, UniqueConstraint, Index, Boolean, func
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 from app.database import Base
 
@@ -156,3 +157,15 @@ class PublishRun(Base):
     __table_args__ = (
         Index("ix_publish_runs_status", "status"),
     )
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    entity_type = Column(String(50), nullable=False) # 'show', 'episode'
+    entity_id = Column(Integer, nullable=False)
+    action = Column(String(50), nullable=False) # 'CREATE', 'UPDATE', 'DELETE'
+    changed_by = Column(String(50), nullable=False)
+    changed_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    changes = Column(JSONB, nullable=True) # Contains the diff or new state

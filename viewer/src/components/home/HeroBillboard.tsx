@@ -1,5 +1,6 @@
 import { Play, Info } from 'lucide-react';
-import { type CatalogueShow, getImageUrl } from '../../api/client';
+import type { CatalogueShow } from '../../types/catalog';
+import { getImageUrl } from '../../api/client';
 
 interface HeroBillboardProps {
   show: CatalogueShow;

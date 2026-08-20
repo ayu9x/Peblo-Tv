@@ -1,14 +1,25 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { fetchArtworks, getImageUrl, type Artwork } from '../api/client';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { fetchArtworks, getImageUrl, deleteArtwork, type Artwork } from '../api/client';
 import { Card, CardContent } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
+import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog';
+import { Trash2 } from 'lucide-react';
 
 export default function MediaLibrary() {
+  const queryClient = useQueryClient();
   const { data: artworks, isLoading } = useQuery<Artwork[]>({
     queryKey: ['all-artworks'],
     queryFn: () => fetchArtworks({ page: 1, page_size: 500 }),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => deleteArtwork(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['all-artworks'] });
+      setSelectedArt(null);
+    },
   });
 
   const [filter, setFilter] = useState<string>('all');
@@ -88,10 +99,19 @@ export default function MediaLibrary() {
         <DialogContent className="sm:max-w-3xl p-6">
           {selectedArt && (
             <>
-              <DialogHeader className="mb-4">
+              <DialogHeader className="mb-4 flex flex-row items-center justify-between">
                 <DialogTitle className="truncate text-xl">
                   {selectedArt.original_filename || selectedArt.storage_path.split('/').pop()}
                 </DialogTitle>
+                <Button 
+                  variant="destructive" 
+                  size="sm" 
+                  onClick={() => deleteMutation.mutate(selectedArt.id)}
+                  disabled={deleteMutation.isPending}
+                >
+                  <Trash2 className="w-4 h-4 mr-2" />
+                  {deleteMutation.isPending ? 'Deleting...' : 'Delete'}
+                </Button>
               </DialogHeader>
               <div className="flex flex-col gap-6">
                 <div className="bg-muted/30 rounded-lg overflow-hidden border border-muted flex items-center justify-center relative min-h-[200px]">

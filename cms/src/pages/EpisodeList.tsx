@@ -1,16 +1,29 @@
-import { useQuery } from '@tanstack/react-query';
-import { fetchEpisodes, type Episode } from '../api/client';
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { Button } from '../components/ui/button';
+import { Loader2 } from 'lucide-react';
+import { fetchEpisodes } from '../api/client';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table';
 import { Badge } from '../components/ui/badge';
-import { Button } from '../components/ui/button';
-import { formatDistanceToNow } from 'date-fns';
 import { Link } from 'react-router-dom';
 
 export default function EpisodeList() {
-  const { data: episodes, isLoading } = useQuery<Episode[]>({
+  const { 
+    data, 
+    isLoading, 
+    isFetchingNextPage, 
+    fetchNextPage, 
+    hasNextPage 
+  } = useInfiniteQuery({
     queryKey: ['all-episodes'],
-    queryFn: () => fetchEpisodes(), // if fetchEpisodes takes no args, wait, does it?
+    queryFn: ({ pageParam = 1 }) => fetchEpisodes({ page: pageParam, page_size: 50 }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, allPages) => {
+      // If the last page returned 50 items, there might be more.
+      return lastPage.length === 50 ? allPages.length + 1 : undefined;
+    },
   });
+
+  const episodes = data?.pages.flat() || [];
 
   if (isLoading) {
     return <div className="p-8">Loading episodes...</div>;
@@ -46,9 +59,9 @@ export default function EpisodeList() {
                   </Badge>
                 </TableCell>
                 <TableCell className="text-right">
-                  <Button variant="outline" size="sm" asChild>
-                    <Link to={`/shows/${ep.show_id}`}>View Show</Link>
-                  </Button>
+                  <Link to={`/shows/${ep.show_id}`} className="inline-flex items-center justify-center rounded-md text-sm font-medium border border-input bg-background hover:bg-accent hover:text-accent-foreground h-9 px-3">
+                    View Show
+                  </Link>
                 </TableCell>
               </TableRow>
             ))}
@@ -62,6 +75,22 @@ export default function EpisodeList() {
           </TableBody>
         </Table>
       </div>
+
+      {hasNextPage && (
+        <div className="flex justify-center mt-4 pb-8">
+          <Button 
+            variant="outline" 
+            onClick={() => fetchNextPage()} 
+            disabled={isFetchingNextPage}
+          >
+            {isFetchingNextPage ? (
+              <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading more...</>
+            ) : (
+              'Show More'
+            )}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

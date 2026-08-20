@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
-import { X, Play, Plus, ThumbsUp } from 'lucide-react';
-import { type CatalogueShow, getImageUrl } from '../../api/client';
+import { Play, Plus, ThumbsUp, X } from 'lucide-react';
+import type { CatalogueShow } from '../../types/catalog';
+import { getImageUrl } from '../../api/client';
+import { useCatalog } from '../../hooks/useCatalog';
+import { ShowCard } from '../show/ShowCard';
 
 interface ShowModalProps {
   show: CatalogueShow;
@@ -9,6 +12,7 @@ interface ShowModalProps {
 
 export default function ShowModal({ show, onClose }: ShowModalProps) {
   const [isVisible, setIsVisible] = useState(false);
+  const { data: catalogue } = useCatalog();
   
   useEffect(() => {
     setIsVisible(true);
@@ -138,6 +142,24 @@ export default function ShowModal({ show, onClose }: ShowModalProps) {
             ))}
           </div>
         </div>
+
+        {/* More Like This Section */}
+        {catalogue && (
+          <div className="px-10 pb-10">
+            <h3 className="text-2xl font-bold text-white mb-6">More Like This</h3>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+              {catalogue.sections
+                .flatMap(s => s.shows)
+                .filter(s => s.slug !== show.slug && s.categories.some(c => show.categories.includes(c)))
+                // get unique shows only
+                .filter((v, i, a) => a.findIndex(t => (t.slug === v.slug)) === i)
+                .slice(0, 6)
+                .map(similarShow => (
+                  <ShowCard key={similarShow.slug} show={similarShow} />
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

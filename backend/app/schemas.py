@@ -241,6 +241,7 @@ class ValidationIssue(BaseModel):
     level: str  # "error" or "warning"
     show_title: str
     show_slug: str
+    show_id: int
     episode_id: Optional[int] = None
     episode_title: Optional[str] = None
     message: str
@@ -279,6 +280,7 @@ class CatalogueShow(BaseModel):
     categories: List[str]
     seasons: List[CatalogueSeason]
     artwork: dict = {}  # Show-level artwork
+    created_at: Optional[str] = None
 
 
 class CatalogueSection(BaseModel):

@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
 import { setAuthToken } from '../api/client';
 
 type Role = 'editor' | 'admin' | null;
@@ -10,6 +10,8 @@ interface AuthContextType {
   logout: () => void;
   isAdmin: boolean;
   isEditor: boolean;
+  displayName: string;
+  setDisplayName: (name: string) => void;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -19,6 +21,8 @@ const AuthContext = createContext<AuthContextType>({
   logout: () => {},
   isAdmin: false,
   isEditor: false,
+  displayName: '',
+  setDisplayName: () => {},
 });
 
 const TOKENS = {
@@ -35,6 +39,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     return null;
   });
+
+  const [displayName, setDisplayNameState] = useState<string>('');
+
+  useEffect(() => {
+    if (role) {
+      const savedName = localStorage.getItem(`cms_display_name_${role}`);
+      if (savedName) {
+        setDisplayNameState(savedName);
+      } else {
+        const defaultName = role === 'admin' ? 'Admin User' : 'Editor User';
+        setDisplayNameState(defaultName);
+        localStorage.setItem(`cms_display_name_${role}`, defaultName);
+      }
+    } else {
+      setDisplayNameState('');
+    }
+  }, [role]);
+
+  const setDisplayName = (name: string) => {
+    setDisplayNameState(name);
+    if (role) {
+      localStorage.setItem(`cms_display_name_${role}`, name);
+    }
+  };
 
   const login = (newRole: 'editor' | 'admin') => {
     setRole(newRole);
@@ -57,6 +85,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         logout,
         isAdmin: role === 'admin',
         isEditor: role === 'editor' || role === 'admin',
+        displayName: displayName || (role === 'admin' ? 'Admin User' : 'Editor User'),
+        setDisplayName,
       }}
     >
       {children}

@@ -85,6 +85,8 @@ class LocalStorage(StorageBackend):
             os.remove(path)
 
     def get_url(self, key: str) -> str:
+        if key.startswith("http://") or key.startswith("https://"):
+            return key
         return f"/storage/{key}"
 
     async def exists(self, key: str) -> bool:

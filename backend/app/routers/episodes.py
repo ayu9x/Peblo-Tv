@@ -1,7 +1,7 @@
 """
 Peblo TV Mini — Episodes CRUD router.
 """
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import BackgroundTasks, APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
@@ -9,6 +9,7 @@ from typing import Optional, List
 from app.database import get_db
 from app.auth import require_editor, User
 from app.models import Show, Season, Episode, Artwork, ContentStatus, ArtworkType
+from app.services.publish import trigger_auto_publish
 from app.schemas import EpisodeCreate, EpisodeUpdate, EpisodeResponse
 
 router = APIRouter(prefix="/admin/episodes", tags=["Episodes"])
@@ -63,9 +64,12 @@ async def get_episode(
     return episode
 
 
+from app.services.audit import log_audit
+
 @router.post("", response_model=EpisodeResponse, status_code=status.HTTP_201_CREATED)
 async def create_episode(
     data: EpisodeCreate,
+    background_tasks: BackgroundTasks,
     user: User = Depends(require_editor),
     db: AsyncSession = Depends(get_db),
 ):
@@ -131,6 +135,8 @@ async def create_episode(
     )
     db.add(episode)
     await db.flush()
+    
+    await log_audit(db, "episode", episode.id, "CREATE", user.role, None, data.model_dump())
 
     result = await db.execute(
         select(Episode)
@@ -144,6 +150,7 @@ async def create_episode(
 async def update_episode(
     episode_id: int,
     data: EpisodeUpdate,
+    background_tasks: BackgroundTasks,
     user: User = Depends(require_editor),
     db: AsyncSession = Depends(get_db),
 ):
@@ -156,6 +163,8 @@ async def update_episode(
     episode = result.scalars().first()
     if not episode:
         raise HTTPException(status_code=404, detail=f"Episode with ID {episode_id} not found.")
+
+    old_state = {c.name: getattr(episode, c.name) for c in episode.__table__.columns}
 
     update_data = data.model_dump(exclude_unset=True)
 
@@ -205,12 +214,18 @@ async def update_episode(
         setattr(episode, field, value)
 
     await db.flush()
+    
+    new_state = {c.name: getattr(episode, c.name) for c in episode.__table__.columns}
+    def _clean_enums(d):
+        return {k: v.value if hasattr(v, 'value') else v for k, v in d.items()}
+    await log_audit(db, "episode", episode.id, "UPDATE", user.role, _clean_enums(old_state), _clean_enums(new_state))
     return episode
 
 
 @router.delete("/{episode_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_episode(
     episode_id: int,
+    background_tasks: BackgroundTasks,
     user: User = Depends(require_editor),
     db: AsyncSession = Depends(get_db),
 ):
@@ -220,5 +235,10 @@ async def delete_episode(
     if not episode:
         raise HTTPException(status_code=404, detail=f"Episode with ID {episode_id} not found.")
 
+    old_state = {c.name: getattr(episode, c.name) for c in episode.__table__.columns}
+    def _clean_enums(d):
+        return {k: v.value if hasattr(v, 'value') else v for k, v in d.items()}
+
     await db.delete(episode)
     await db.flush()
+    await log_audit(db, "episode", episode_id, "DELETE", user.role, _clean_enums(old_state), None)

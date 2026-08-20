@@ -10,12 +10,13 @@ import {
   History,
   Settings,
   Shield,
-  UserCircle
+  UserCircle,
+  FileText
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
 export function Sidebar() {
-  const { role, isAdmin } = useAuth();
+  const { role, isAdmin, displayName } = useAuth();
 
   const navGroups = [
     {
@@ -33,6 +34,7 @@ export function Sidebar() {
         { label: 'Validation', icon: CheckCircle, to: '/validation' },
         { label: 'Publish', icon: UploadCloud, to: '/publish', disabled: !isAdmin },
         { label: 'Publish History', icon: History, to: '/publish/history', disabled: !isAdmin },
+        { label: 'Audit Logs', icon: FileText, to: '/audit-logs', disabled: !isAdmin },
       ]
     },
     {
@@ -81,7 +83,7 @@ export function Sidebar() {
         <div className="flex items-center gap-3">
           <UserCircle className="h-9 w-9 text-muted-foreground" />
           <div className="flex flex-col">
-            <span className="text-sm font-medium leading-none">Ayush Raj</span>
+            <span className="text-sm font-medium leading-none">{displayName}</span>
             <div className="flex items-center gap-1 mt-1 text-xs text-muted-foreground">
               <Shield className="h-3 w-3" />
               <span className="capitalize">{role || 'Editor'}</span>

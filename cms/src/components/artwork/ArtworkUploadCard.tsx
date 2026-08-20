@@ -46,16 +46,7 @@ export function ArtworkUploadCard({
     // Client-side validation: Aspect Ratio
     const img = new Image();
     img.onload = async () => {
-      const actualRatio = img.width / img.height;
-      const [w, h] = ratio.split(':').map(Number);
-      const targetRatio = w / h;
-      
-      // Allow slight variance
-      if (Math.abs(actualRatio - targetRatio) > 0.1) {
-        setError(`Incorrect aspect ratio. Expected ${ratio}, got ${img.width}:${img.height}.`);
-        return;
-      }
-
+      // Allow any aspect ratio for PRD images
       // Valid, proceed to upload
       setIsUploading(true);
       const formData = new FormData();

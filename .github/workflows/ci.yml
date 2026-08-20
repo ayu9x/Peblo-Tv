@@ -1,0 +1,141 @@
+name: CI — Peblo TV Mini
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  # ---- Lint ----
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python linters
+        run: pip install ruff
+
+      - name: Lint backend
+        run: ruff check backend/
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Lint CMS
+        run: |
+          cd cms
+          npm ci
+          npx tsc --noEmit
+
+      - name: Lint Viewer
+        run: |
+          cd viewer
+          npm ci
+          npx tsc --noEmit
+
+  # ---- Test ----
+  test:
+    runs-on: ubuntu-latest
+    needs: lint
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: peblo
+          POSTGRES_PASSWORD: peblo
+          POSTGRES_DB: peblotv_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install backend dependencies
+        run: |
+          cd backend
+          pip install -r requirements.txt
+
+      - name: Run backend tests
+        env:
+          DATABASE_URL: postgresql+asyncpg://peblo:peblo@localhost:5432/peblotv_test
+          STORAGE_BACKEND: local
+          STORAGE_PATH: /tmp/peblo_test_storage
+          EDITOR_TOKEN: editor-dev-token
+          ADMIN_TOKEN: admin-dev-token
+        run: |
+          cd backend
+          pytest tests/ -v --tb=short
+
+  # ---- Build Docker Images ----
+  build:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build API image
+        run: docker build -t peblo-tv-api:latest ./backend
+
+      - name: Build CMS image
+        run: docker build -t peblo-tv-cms:latest ./cms
+
+      - name: Build Viewer image
+        run: docker build -t peblo-tv-viewer:latest ./viewer
+
+  # ---- Deploy (Dry Run) ----
+  # This step is written and explained but doesn't execute against a real cloud.
+  # In production, it would:
+  #   1. Push images to a container registry (e.g., Docker Hub, ECR, GCR)
+  #   2. Update the deployment manifests (K8s, ECS, or Fly.io)
+  #   3. Wait for the rollout to complete
+  #   4. Run a smoke test against the deployed environment
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy (dry run)
+        run: |
+          echo "=== DEPLOY STEP (DRY RUN) ==="
+          echo ""
+          echo "In production, this step would:"
+          echo "1. Login to container registry:"
+          echo "   docker login -u \$REGISTRY_USER -p \$REGISTRY_PASS ghcr.io"
+          echo ""
+          echo "2. Tag and push images:"
+          echo "   docker tag peblo-tv-api:latest ghcr.io/peblo/api:\$GITHUB_SHA"
+          echo "   docker push ghcr.io/peblo/api:\$GITHUB_SHA"
+          echo "   (repeat for cms and viewer)"
+          echo ""
+          echo "3. Update Kubernetes deployment:"
+          echo "   kubectl set image deployment/api api=ghcr.io/peblo/api:\$GITHUB_SHA"
+          echo "   kubectl set image deployment/cms cms=ghcr.io/peblo/cms:\$GITHUB_SHA"
+          echo "   kubectl set image deployment/viewer viewer=ghcr.io/peblo/viewer:\$GITHUB_SHA"
+          echo ""
+          echo "4. Wait for rollout:"
+          echo "   kubectl rollout status deployment/api --timeout=120s"
+          echo ""
+          echo "5. Smoke test:"
+          echo "   curl -f https://api.peblo.tv/health"
+          echo ""
+          echo "=== END DRY RUN ==="

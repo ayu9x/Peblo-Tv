@@ -19,6 +19,7 @@ import ValidationCenter from './pages/ValidationCenter';
 import PublishPage from './pages/PublishPage';
 import PublishHistoryPage from './pages/PublishHistoryPage';
 import SettingsPage from './pages/SettingsPage';
+import AuditLogPage from './pages/AuditLogPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -31,21 +32,88 @@ const queryClient = new QueryClient({
 
 function LoginScreen() {
   const { login } = useAuth();
+  const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+
+  // Helper to get users from localStorage
+  const getUsers = () => {
+    const saved = localStorage.getItem('cms_users');
+    if (saved) return JSON.parse(saved);
+    
+    // Default users
+    const adminPwd = localStorage.getItem('admin_pwd') || 'admin';
+    const editorPwd = localStorage.getItem('editor_pwd') || 'editor';
+    return [
+      { email: 'admin@peblotv.com', password: adminPwd, role: 'admin' },
+      { email: 'editor@peblotv.com', password: editorPwd, role: 'editor' }
+    ];
+  };
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     
-    // Simple mock authentication
-    if (email === 'admin@peblotv.com' && password === 'admin') {
-      login('admin');
-    } else if (email === 'editor@peblotv.com' && password === 'editor') {
-      login('editor');
+    const users = getUsers();
+    const user = users.find((u: any) => u.email === email && u.password === password);
+    
+    if (user) {
+      login(user.role);
     } else {
-      setError('Invalid email or password. Use admin@peblotv.com:admin or editor@peblotv.com:editor');
+      setError(`Invalid email or password. Hint: Default Admin is 'admin@peblotv.com' / 'admin'.`);
+    }
+  };
+
+  const handleSignup = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+
+    const users = getUsers();
+    if (users.some((u: any) => u.email === email)) {
+      setError("An account with this email already exists.");
+      return;
+    }
+
+    if (password.length < 4) {
+      setError("Password must be at least 4 characters long.");
+      return;
+    }
+
+    // New signups default to Editor role
+    const newUser = { email, password, role: 'editor' };
+    users.push(newUser);
+    localStorage.setItem('cms_users', JSON.stringify(users));
+    
+    // Log them in immediately
+    login('editor');
+  };
+
+  const handleForgotPassword = () => {
+    if (!email) {
+      setError("Please enter your email address first to reset password.");
+      return;
+    }
+    
+    const users = getUsers();
+    const userIndex = users.findIndex((u: any) => u.email === email);
+
+    if (userIndex === -1) {
+      setError("Unknown email address.");
+      return;
+    }
+    
+    const user = users[userIndex];
+    if (user.role === 'editor') {
+      alert("Password reset requires Admin approval. Please contact your administrator to change your password.");
+    } else if (user.role === 'admin') {
+      const newPwd = prompt("Admin Recovery: Enter your new Admin password:");
+      if (newPwd && newPwd.trim() !== '') {
+        users[userIndex].password = newPwd;
+        localStorage.setItem('cms_users', JSON.stringify(users));
+        localStorage.setItem('admin_pwd', newPwd); // For backward compatibility
+        alert("Admin password reset successfully! You can now log in.");
+      }
     }
   };
 
@@ -54,9 +122,11 @@ function LoginScreen() {
       <Card className="w-full max-w-md shadow-lg border-muted">
         <CardHeader className="text-center pb-6">
           <CardTitle className="text-3xl font-bold tracking-tight">Peblo CMS</CardTitle>
-          <CardDescription>Enter your credentials to manage content.</CardDescription>
+          <CardDescription>
+            {isLogin ? "Enter your credentials to manage content." : "Create a new Editor account."}
+          </CardDescription>
         </CardHeader>
-        <form onSubmit={handleLogin}>
+        <form onSubmit={isLogin ? handleLogin : handleSignup}>
           <CardContent className="space-y-4">
             {error && (
               <div className="bg-destructive/10 text-destructive text-sm p-3 rounded-md border border-destructive/20">
@@ -77,6 +147,11 @@ function LoginScreen() {
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <Label htmlFor="password">Password</Label>
+                {isLogin && (
+                  <Button type="button" variant="link" className="px-0 h-auto text-xs text-muted-foreground" onClick={handleForgotPassword}>
+                    Forgot Password?
+                  </Button>
+                )}
               </div>
               <Input 
                 id="password" 
@@ -87,13 +162,28 @@ function LoginScreen() {
                 required 
               />
             </div>
-            <div className="text-xs text-muted-foreground pt-2 space-y-1">
-              <p><strong>Admin Demo:</strong> admin@peblotv.com / admin</p>
-              <p><strong>Editor Demo:</strong> editor@peblotv.com / editor</p>
-            </div>
+            {isLogin && (
+              <div className="text-xs text-muted-foreground pt-2 space-y-1">
+                <p><strong>Admin Demo:</strong> admin@peblotv.com / admin</p>
+                <p><strong>Editor Demo:</strong> editor@peblotv.com / editor</p>
+              </div>
+            )}
           </CardContent>
-          <CardFooter>
-            <Button type="submit" className="w-full">Sign In</Button>
+          <CardFooter className="flex flex-col gap-3">
+            <Button type="submit" className="w-full">
+              {isLogin ? 'Sign In' : 'Sign Up as Editor'}
+            </Button>
+            <Button 
+              type="button" 
+              variant="ghost" 
+              className="text-xs text-muted-foreground hover:text-foreground"
+              onClick={() => {
+                setIsLogin(!isLogin);
+                setError('');
+              }}
+            >
+              {isLogin ? "Don't have an account? Sign up" : "Already have an account? Sign in"}
+            </Button>
           </CardFooter>
         </form>
       </Card>
@@ -119,6 +209,7 @@ function AppRoutes() {
         <Route path="/validation" element={<ValidationCenter />} />
         <Route path="/publish" element={<PublishPage />} />
         <Route path="/publish/history" element={<PublishHistoryPage />} />
+        <Route path="/audit-logs" element={<AuditLogPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

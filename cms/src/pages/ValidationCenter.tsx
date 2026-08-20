@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { fetchValidationReport } from '../api/client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
@@ -7,6 +8,7 @@ import { Button } from '../components/ui/button';
 import { CheckCircle, AlertTriangle, AlertCircle, RefreshCw } from 'lucide-react';
 
 export default function ValidationCenter() {
+  const navigate = useNavigate();
   const { data, isLoading, refetch, isRefetching } = useQuery({
     queryKey: ['validation-report'],
     queryFn: fetchValidationReport,
@@ -124,8 +126,18 @@ export default function ValidationCenter() {
                         <div className="text-xs text-muted-foreground mt-1">Hint: {issue.suggestion}</div>
                       )}
                     </TableCell>
-                    <TableCell>
-                      <Button variant="outline" size="sm" onClick={() => window.location.href=`/shows/${issue.show_slug}`}>
+                                        <TableCell>
+                      <Button variant="outline" size="sm" onClick={() => {
+                        let targetUrl = `/shows/${issue.show_id}`;
+                        if (issue.episode_id) {
+                          targetUrl += '?tab=episodes';
+                        } else if (issue.message.toLowerCase().includes('artwork')) {
+                          targetUrl += '?tab=artwork';
+                        } else {
+                          targetUrl += '?tab=overview';
+                        }
+                        navigate(targetUrl);
+                      }}>
                         Resolve
                       </Button>
                     </TableCell>

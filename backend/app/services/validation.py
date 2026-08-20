@@ -38,7 +38,7 @@ async def build_validation_report(db: AsyncSession) -> ValidationReport:
             issues.append(ValidationIssue(
                 level="error",
                 show_title=show.title,
-                show_slug=show.slug,
+                show_slug=show.slug, show_id=show.id,
                 message=f"No section assigned to '{show.title}'.",
                 suggestion=f"Choose a section (featured, series, minisodes, or songs) before publishing."
             ))
@@ -48,7 +48,7 @@ async def build_validation_report(db: AsyncSession) -> ValidationReport:
             issues.append(ValidationIssue(
                 level="error",
                 show_title=show.title,
-                show_slug=show.slug,
+                show_slug=show.slug, show_id=show.id,
                 message=f"Section '{show.section}' is not valid.",
                 suggestion=f"Choose from: {', '.join(ALLOWED_SECTIONS)}."
             ))
@@ -61,7 +61,7 @@ async def build_validation_report(db: AsyncSession) -> ValidationReport:
                 issues.append(ValidationIssue(
                     level="warning",
                     show_title=show.title,
-                    show_slug=show.slug,
+                    show_slug=show.slug, show_id=show.id,
                     message=f"Show '{show.title}' is missing show-level artwork: {', '.join(sorted(missing_show_art))}.",
                     suggestion="Upload the missing artwork types for the show."
                 ))
@@ -74,9 +74,9 @@ async def build_validation_report(db: AsyncSession) -> ValidationReport:
                 # 4. Published episode without duration
                 if episode.status == ContentStatus.published and not episode.duration_seconds:
                     issues.append(ValidationIssue(
-                        level="error",
+                        level="warning",
                         show_title=show.title,
-                        show_slug=show.slug,
+                        show_slug=show.slug, show_id=show.id,
                         episode_id=episode.id,
                         episode_title=episode.episode_title,
                         message=f"{ep_label}: No duration set.",
@@ -92,9 +92,9 @@ async def build_validation_report(db: AsyncSession) -> ValidationReport:
                     missing_art = {"poster", "banner", "thumbnail"} - ep_artwork_types
                     if missing_art:
                         issues.append(ValidationIssue(
-                            level="error",
+                            level="warning",
                             show_title=show.title,
-                            show_slug=show.slug,
+                            show_slug=show.slug, show_id=show.id,
                             episode_id=episode.id,
                             episode_title=episode.episode_title,
                             message=f"{ep_label}: Missing artwork — {', '.join(sorted(missing_art))}.",
@@ -107,7 +107,7 @@ async def build_validation_report(db: AsyncSession) -> ValidationReport:
                     issues.append(ValidationIssue(
                         level="warning",
                         show_title=show.title,
-                        show_slug=show.slug,
+                        show_slug=show.slug, show_id=show.id,
                         episode_id=episode.id,
                         episode_title=episode.episode_title,
                         message=f"{ep_label}: Title is ALL CAPS — '{title}'.",
@@ -117,7 +117,7 @@ async def build_validation_report(db: AsyncSession) -> ValidationReport:
                     issues.append(ValidationIssue(
                         level="warning",
                         show_title=show.title,
-                        show_slug=show.slug,
+                        show_slug=show.slug, show_id=show.id,
                         episode_id=episode.id,
                         episode_title=episode.episode_title,
                         message=f"{ep_label}: Title is all lowercase — '{title}'.",

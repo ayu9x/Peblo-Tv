@@ -56,7 +56,12 @@ export function EpisodeEditor({ showId, episode, onClose }: EpisodeEditorProps) 
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['show', String(showId)] });
+      queryClient.invalidateQueries({ queryKey: ['all-episodes'] });
+      queryClient.invalidateQueries({ queryKey: ['audit-logs'] });
       onClose();
+    },
+    onError: (error: any) => {
+      alert(error.response?.data?.detail || "An error occurred while saving the episode.");
     },
   });
 

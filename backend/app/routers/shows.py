@@ -2,7 +2,7 @@
 Peblo TV Mini — Shows CRUD router.
 All endpoints require at least editor role (enforced, not declared).
 """
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import BackgroundTasks, APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_
 from sqlalchemy.orm import selectinload
@@ -10,6 +10,7 @@ from typing import Optional, List
 from app.database import get_db
 from app.auth import require_editor, User
 from app.models import Show, Season, Episode, Artwork, ContentStatus
+from app.services.publish import trigger_auto_publish
 from app.schemas import (
     ShowCreate, ShowUpdate, ShowResponse, ShowListResponse,
     PaginatedResponse, SeasonResponse, SeasonCreate
@@ -122,9 +123,12 @@ async def get_show(
     return show
 
 
+from app.services.audit import log_audit
+
 @router.post("", response_model=ShowResponse, status_code=status.HTTP_201_CREATED)
 async def create_show(
     data: ShowCreate,
+    background_tasks: BackgroundTasks,
     user: User = Depends(require_editor),
     db: AsyncSession = Depends(get_db),
 ):
@@ -147,6 +151,8 @@ async def create_show(
     )
     db.add(show)
     await db.flush()
+    
+    await log_audit(db, "show", show.id, "CREATE", user.role, None, data.model_dump())
 
     # Reload with relationships
     result = await db.execute(
@@ -164,6 +170,7 @@ async def create_show(
 async def update_show(
     show_id: int,
     data: ShowUpdate,
+    background_tasks: BackgroundTasks,
     user: User = Depends(require_editor),
     db: AsyncSession = Depends(get_db),
 ):
@@ -182,18 +189,28 @@ async def update_show(
     if not show:
         raise HTTPException(status_code=404, detail=f"Show with ID {show_id} not found.")
 
+    old_state = {c.name: getattr(show, c.name) for c in show.__table__.columns}
+
     # Apply updates
     update_data = data.model_dump(exclude_unset=True)
     for field, value in update_data.items():
         setattr(show, field, value)
 
     await db.flush()
+    
+    # We should serialize enums for JSON
+    new_state = {c.name: getattr(show, c.name) for c in show.__table__.columns}
+    def _clean_enums(d):
+        return {k: v.value if hasattr(v, 'value') else v for k, v in d.items()}
+    
+    await log_audit(db, "show", show.id, "UPDATE", user.role, _clean_enums(old_state), _clean_enums(new_state))
     return show
 
 
 @router.delete("/{show_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_show(
     show_id: int,
+    background_tasks: BackgroundTasks,
     user: User = Depends(require_editor),
     db: AsyncSession = Depends(get_db),
 ):
@@ -203,9 +220,14 @@ async def delete_show(
     if not show:
         raise HTTPException(status_code=404, detail=f"Show with ID {show_id} not found.")
 
+    old_state = {c.name: getattr(show, c.name) for c in show.__table__.columns}
+    def _clean_enums(d):
+        return {k: v.value if hasattr(v, 'value') else v for k, v in d.items()}
+
     await db.delete(show)
     await db.flush()
-
+    
+    await log_audit(db, "show", show_id, "DELETE", user.role, _clean_enums(old_state), None)
 
 # ---------- Seasons ----------
 
@@ -213,6 +235,7 @@ async def delete_show(
 async def create_season(
     show_id: int,
     data: SeasonCreate,
+    background_tasks: BackgroundTasks,
     user: User = Depends(require_editor),
     db: AsyncSession = Depends(get_db),
 ):
