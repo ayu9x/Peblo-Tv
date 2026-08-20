@@ -5,11 +5,12 @@ Produces a report of everything currently blocking publish,
 grouped by show, with human-readable messages an editor can act on
 without asking an engineer.
 """
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
-from app.models import Show, Season, Episode, Artwork, ContentStatus, ArtworkType
-from app.schemas import ValidationIssue, ValidationReport, ALLOWED_SECTIONS
+
+from app.models import ArtworkType, ContentStatus, Episode, Season, Show
+from app.schemas import ALLOWED_SECTIONS, ValidationIssue, ValidationReport
 
 
 async def build_validation_report(db: AsyncSession) -> ValidationReport:
@@ -40,7 +41,7 @@ async def build_validation_report(db: AsyncSession) -> ValidationReport:
                 show_title=show.title,
                 show_slug=show.slug, show_id=show.id,
                 message=f"No section assigned to '{show.title}'.",
-                suggestion=f"Choose a section (featured, series, minisodes, or songs) before publishing."
+                suggestion="Choose a section (featured, series, minisodes, or songs) before publishing."
             ))
 
         # 2. Published show with invalid section
@@ -157,8 +158,8 @@ async def build_validation_report(db: AsyncSession) -> ValidationReport:
             show_slug=dup_episodes[0].show.slug if dup_episodes else "unknown",
             message=f"Duplicate: content_group '{dup.content_group}' + language '{dup.language}' "
                     f"appears {dup.cnt} times ({ep_ids}).",
-            suggestion=f"Only one episode per language is allowed for each content group. "
-                       f"Remove or reassign the duplicate."
+            suggestion="Only one episode per language is allowed for each content group. "
+                       "Remove or reassign the duplicate."
         ))
 
     # Count errors vs warnings

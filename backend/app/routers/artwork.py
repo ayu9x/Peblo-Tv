@@ -10,15 +10,26 @@ Errors are human-readable — designed for content editors, not engineers.
 """
 import io
 import uuid
-from fastapi import BackgroundTasks, APIRouter, Depends, HTTPException, UploadFile, File, Form, status
-from sqlalchemy.ext.asyncio import AsyncSession
+
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    UploadFile,
+    status,
+)
+from PIL import Image, UnidentifiedImageError
 from sqlalchemy import select
-from PIL import Image
-from app.services.publish import trigger_auto_publish
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth import User, require_editor
 from app.database import get_db
-from app.auth import require_editor, User
-from app.models import Show, Episode, Artwork, ArtworkType
+from app.models import Artwork, ArtworkType, Episode, Show
 from app.schemas import ArtworkResponse
+from app.services.publish import trigger_auto_publish
 from app.storage import storage
 
 router = APIRouter(prefix="/admin/artwork", tags=["Artwork"])
@@ -86,7 +97,7 @@ def _validate_image(file_data: bytes, artwork_type: str, filename: str) -> dict:
         img = Image.open(io.BytesIO(file_data))
         img.verify()  # Verify it's a valid image
         img = Image.open(io.BytesIO(file_data))  # Re-open after verify
-    except Exception:
+    except (UnidentifiedImageError, OSError, ValueError):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail={

@@ -16,25 +16,33 @@ If the process dies at any point:
   - Step 3: Temp file is orphaned (harmless), old catalogue persists
   - Step 4-5: Atomic rename means readers see either old or new, never partial
 """
-import json
-import os
-import tempfile
-from datetime import datetime
 from collections import defaultdict
-from sqlalchemy.ext.asyncio import AsyncSession
+from datetime import datetime, timezone
+
+import sqlalchemy.exc
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+
+from app.config import settings
 from app.models import (
-    Show, Season, Episode, Artwork, PublishRun,
-    ContentStatus, PublishStatus, ArtworkType
+    ArtworkType,
+    ContentStatus,
+    Episode,
+    PublishRun,
+    PublishStatus,
+    Season,
+    Show,
 )
 from app.schemas import (
-    Catalogue, CatalogueSection, CatalogueShow,
-    CatalogueSeason, CatalogueEpisode, ALLOWED_SECTIONS
+    ALLOWED_SECTIONS,
+    Catalogue,
+    CatalogueEpisode,
+    CatalogueSeason,
+    CatalogueSection,
+    CatalogueShow,
 )
 from app.storage import storage
-from app.config import settings
-
 
 # Section ordering — deterministic per reference.json
 SECTION_ORDER = {s: i for i, s in enumerate(ALLOWED_SECTIONS)}
@@ -88,7 +96,7 @@ async def build_catalogue_json(db: AsyncSession, triggered_by: str, version: int
             ):
                 # Take the first variant as the canonical entry
                 canonical = variants[0]
-                languages = sorted(set(v.language for v in variants))
+                languages = sorted({v.language for v in variants})
 
                 # Collect artwork from all variants (prefer first)
                 all_artworks = []
@@ -139,7 +147,7 @@ async def build_catalogue_json(db: AsyncSession, triggered_by: str, version: int
     
     catalogue = Catalogue(
         version=version,
-        published_at=datetime.utcnow().isoformat(),
+        published_at=datetime.now(timezone.utc).isoformat(),
         published_by=triggered_by,
         sections=catalogue_sections,
         total_shows=total_shows,
@@ -163,7 +171,7 @@ async def publish_catalogue(db: AsyncSession, triggered_by: str) -> PublishRun:
     # 1. Create publish run record
     run = PublishRun(
         triggered_by=triggered_by,
-        started_at=datetime.utcnow(),
+        started_at=datetime.now(timezone.utc),
         status=PublishStatus.running,
     )
     db.add(run)
@@ -186,7 +194,7 @@ async def publish_catalogue(db: AsyncSession, triggered_by: str) -> PublishRun:
 
         # 6. Update run record
         run.status = PublishStatus.success
-        run.finished_at = datetime.utcnow()
+        run.finished_at = datetime.now(timezone.utc)
         run.show_count = total_shows
         run.episode_count = total_episodes
         run.catalogue_path = current_key
@@ -195,10 +203,10 @@ async def publish_catalogue(db: AsyncSession, triggered_by: str) -> PublishRun:
         await db.flush()
         return run
 
-    except Exception as e:
+    except (ValueError, RuntimeError, TypeError, OSError, sqlalchemy.exc.SQLAlchemyError) as e:
         # Record the failure
         run.status = PublishStatus.failed
-        run.finished_at = datetime.utcnow()
+        run.finished_at = datetime.now(timezone.utc)
         run.error_message = str(e)
         await db.flush()
         raise

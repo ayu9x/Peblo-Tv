@@ -8,8 +8,9 @@ Two roles actually enforced on every endpoint:
 Implementation: Bearer token auth via Authorization header.
 Tokens are set via env vars. In production you'd use JWT or OAuth2.
 """
-from fastapi import Depends, HTTPException, status, Header
-from typing import Optional
+
+from fastapi import Depends, Header, HTTPException, status
+
 from app.config import settings
 
 
@@ -28,7 +29,7 @@ class User:
         return self.role in ("editor", "admin")  # admin can do everything editor can
 
 
-def _extract_token(authorization: Optional[str]) -> str:
+def _extract_token(authorization: str | None) -> str:
     """Extract bearer token from Authorization header."""
     if not authorization:
         raise HTTPException(
@@ -57,7 +58,7 @@ def _authenticate(token: str) -> User:
         )
 
 
-async def get_current_user(authorization: Optional[str] = Header(None)) -> User:
+async def get_current_user(authorization: str | None = Header(None)) -> User:
     """
     FastAPI dependency: authenticate any user (editor or admin).
     Used on all admin endpoints.

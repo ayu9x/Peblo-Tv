@@ -8,16 +8,15 @@ Tests the parts considered risky:
   4. Publish endpoint validation
   5. Search filter composition
 """
-import pytest
 import io
-from unittest.mock import AsyncMock, patch, MagicMock
+
+import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
+from pydantic import ValidationError
 
 from app.main import app
-from app.auth import User
-from app.routers.artwork import _validate_image, ARTWORK_SPECS
-
+from app.routers.artwork import _validate_image
 
 # ---------- Artwork Validation Tests ----------
 
@@ -156,7 +155,7 @@ class TestSchemaValidation:
     def test_invalid_section(self):
         """Invalid section should be rejected."""
         from app.schemas import ShowCreate
-        with pytest.raises(Exception):
+        with pytest.raises(ValidationError):
             ShowCreate(
                 title="Test",
                 slug="test",
@@ -178,7 +177,7 @@ class TestSchemaValidation:
     def test_invalid_category(self):
         """Invalid category should be rejected."""
         from app.schemas import ShowCreate
-        with pytest.raises(Exception):
+        with pytest.raises(ValidationError):
             ShowCreate(
                 title="Test",
                 slug="test",
@@ -188,7 +187,7 @@ class TestSchemaValidation:
     def test_invalid_language(self):
         """Invalid language should be rejected."""
         from app.schemas import EpisodeCreate
-        with pytest.raises(Exception):
+        with pytest.raises(ValidationError):
             EpisodeCreate(
                 show_id=1,
                 season_number=1,

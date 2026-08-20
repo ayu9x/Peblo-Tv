@@ -1,8 +1,11 @@
 import asyncio
+
+from sqlalchemy import update
+
 from app.database import async_session_factory
-from app.models import Show, Episode, ContentStatus
+from app.models import ContentStatus, Episode, Show
 from app.services.publish import publish_catalogue
-from sqlalchemy import update, select
+
 
 async def main():
     async with async_session_factory() as db:

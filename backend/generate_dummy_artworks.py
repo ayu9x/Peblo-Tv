@@ -1,8 +1,11 @@
 import asyncio
 import os
-from PIL import Image, ImageDraw, ImageFont
+
+from PIL import Image, ImageDraw
+
 from app.database import async_session_factory
 from app.models import Artwork
+
 
 def create_dummy_image(path: str, text: str, width: int, height: int):
     full_path = os.path.join("/app/storage", path)

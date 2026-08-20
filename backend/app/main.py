@@ -6,13 +6,15 @@ Sets up CORS, routes, lifespan (DB init + seed), and static file serving.
 """
 import os
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+
 from app.config import settings
-from app.database import engine, Base
+from app.database import engine
+from app.routers import admin, artwork, audit, catalog, episodes, shows
 from app.seed import create_tables, seed_database
-from app.routers import shows, episodes, artwork, catalog, admin, audit
 
 
 @asynccontextmanager

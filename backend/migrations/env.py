@@ -2,18 +2,18 @@
 Alembic environment configuration for async SQLAlchemy.
 """
 import asyncio
-from logging.config import fileConfig
-from sqlalchemy import pool
-from sqlalchemy.ext.asyncio import create_async_engine
-from alembic import context
 import os
 import sys
+from logging.config import fileConfig
+
+from alembic import context
+from sqlalchemy import pool
+from sqlalchemy.ext.asyncio import create_async_engine
 
 # Add parent dir to path for imports
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from app.database import Base
-from app.models import Show, Season, Episode, Artwork, PublishRun
 
 config = context.config
 

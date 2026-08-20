@@ -1,27 +1,27 @@
 """
 Peblo TV Mini — Episodes CRUD router.
 """
-from fastapi import BackgroundTasks, APIRouter, Depends, HTTPException, Query, status
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
-from typing import Optional, List
+
+from app.auth import User, require_editor
 from app.database import get_db
-from app.auth import require_editor, User
-from app.models import Show, Season, Episode, Artwork, ContentStatus, ArtworkType
-from app.services.publish import trigger_auto_publish
-from app.schemas import EpisodeCreate, EpisodeUpdate, EpisodeResponse
+from app.models import ArtworkType, ContentStatus, Episode, Season, Show
+from app.schemas import EpisodeCreate, EpisodeResponse, EpisodeUpdate
 
 router = APIRouter(prefix="/admin/episodes", tags=["Episodes"])
 
 
-@router.get("", response_model=List[EpisodeResponse])
+@router.get("", response_model=list[EpisodeResponse])
 async def list_episodes(
-    show_id: Optional[int] = Query(None),
-    season_id: Optional[int] = Query(None),
-    status_filter: Optional[str] = Query(None, alias="status"),
-    language: Optional[str] = Query(None),
-    q: Optional[str] = Query(None, description="Search by episode title"),
+    show_id: int | None = Query(None),
+    season_id: int | None = Query(None),
+    status_filter: str | None = Query(None, alias="status"),
+    language: str | None = Query(None),
+    q: str | None = Query(None, description="Search by episode title"),
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
     user: User = Depends(require_editor),
@@ -65,6 +65,7 @@ async def get_episode(
 
 
 from app.services.audit import log_audit
+
 
 @router.post("", response_model=EpisodeResponse, status_code=status.HTTP_201_CREATED)
 async def create_episode(

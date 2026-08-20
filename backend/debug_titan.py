@@ -1,8 +1,11 @@
 import asyncio
-from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
-from sqlalchemy.orm import sessionmaker
+
 from sqlalchemy import select
-from app.models import Show, ContentStatus
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.orm import sessionmaker
+
+from app.models import Show
+
 
 async def run():
     engine = create_async_engine("sqlite+aiosqlite:///./app.db")

@@ -6,21 +6,24 @@ Three endpoints:
   - GET /catalog — public, serves the published catalogue
   - GET /catalog/search — public, server-side search with composable filters
 """
+import json
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import JSONResponse
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, or_, func
-from sqlalchemy.orm import selectinload
-from typing import Optional, List
-import json
+
+from app.auth import User, require_admin, require_editor
+from app.config import settings
 from app.database import get_db
-from app.auth import require_admin, require_editor, User
-from app.models import Show, Season, Episode, Artwork, ContentStatus, PublishRun, PublishStatus
-from app.schemas import PublishRunResponse, ALLOWED_SECTIONS
+from app.models import (
+    PublishRun,
+    PublishStatus,
+)
+from app.schemas import PublishRunResponse
 from app.services.publish import publish_catalogue
 from app.services.validation import build_validation_report
 from app.storage import storage
-from app.config import settings
 
 router = APIRouter(tags=["Catalogue"])
 
@@ -58,12 +61,12 @@ async def publish(
     try:
         run = await publish_catalogue(db, triggered_by="admin")
         return run
-    except Exception as e:
+    except (ValueError, RuntimeError) as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={
                 "error": "Publish failed",
-                "message": f"An error occurred during publishing: {str(e)}. "
+                "message": f"An error occurred during publishing: {e!s}. "
                            f"The previous catalogue (if any) is still intact.",
             }
         )
@@ -78,8 +81,9 @@ async def publish_dry_run(
     Generate a dry-run diff of the catalogue.
     Returns unified diff text.
     """
-    from app.services.publish import build_catalogue_json
     import difflib
+
+    from app.services.publish import build_catalogue_json
 
     # Build new catalogue JSON
     new_json_bytes, _, _ = await build_catalogue_json(db, triggered_by=user.role, version=0)
@@ -129,10 +133,10 @@ async def rollback_publish(
         raise HTTPException(status_code=404, detail="Versioned catalogue file not found in storage.")
 
     # Create new run for the rollback
-    from datetime import datetime
+    from datetime import datetime, timezone
     new_run = PublishRun(
         triggered_by=user.role,
-        started_at=datetime.utcnow(),
+        started_at=datetime.now(timezone.utc),
         status=PublishStatus.running,
     )
     db.add(new_run)
@@ -148,7 +152,7 @@ async def rollback_publish(
         await storage.put(new_versioned_key, old_data, "application/json")
 
         new_run.status = PublishStatus.success
-        new_run.finished_at = datetime.utcnow()
+        new_run.finished_at = datetime.now(timezone.utc)
         new_run.show_count = target_run.show_count
         new_run.episode_count = target_run.episode_count
         new_run.catalogue_path = current_key
@@ -156,14 +160,14 @@ async def rollback_publish(
         new_run.error_message = f"Rolled back to run {run_id}"
         await db.commit()
         return new_run
-    except Exception as e:
+    except (ValueError, RuntimeError) as e:
         new_run.status = PublishStatus.failed
-        new_run.finished_at = datetime.utcnow()
+        new_run.finished_at = datetime.now(timezone.utc)
         new_run.error_message = str(e)
         await db.commit()
         raise HTTPException(status_code=500, detail="Rollback failed.")
 
-@router.get("/admin/catalog/runs", response_model=List[PublishRunResponse])
+@router.get("/admin/catalog/runs", response_model=list[PublishRunResponse])
 async def list_publish_runs(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
@@ -209,10 +213,10 @@ async def get_catalogue():
 
 @router.get("/catalog/search")
 async def search_catalogue(
-    q: Optional[str] = Query(None, description="Search show title, episode title, or category"),
-    category: Optional[str] = Query(None, description="Filter by category"),
-    language: Optional[str] = Query(None, description="Filter by language"),
-    section: Optional[str] = Query(None, description="Filter by section"),
+    q: str | None = Query(None, description="Search show title, episode title, or category"),
+    category: str | None = Query(None, description="Filter by category"),
+    language: str | None = Query(None, description="Filter by language"),
+    section: str | None = Query(None, description="Filter by section"),
 ):
     """
     Server-side search across the published catalogue.
@@ -247,9 +251,8 @@ async def search_catalogue(
         filtered_shows = []
         for show in sec.get("shows", []):
             # Category match
-            if category_lower:
-                if not any(category_lower in c.lower() for c in show.get("categories", [])):
-                    continue
+            if category_lower and not any(category_lower in c.lower() for c in show.get("categories", [])):
+                continue
                     
             # Q match (Show Title, Episode Title, Category)
             if q_lower:

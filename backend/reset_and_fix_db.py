@@ -1,9 +1,10 @@
 import asyncio
-import json
-from sqlalchemy import text
-from app.database import engine, async_session_factory
-from app.models import Base, Show, Season, Episode, Artwork, ArtworkType, ContentStatus
+
 from sqlalchemy import select
+
+from app.database import async_session_factory, engine
+from app.models import Artwork, ArtworkType, Base, ContentStatus, Episode, Show
+
 
 async def reset_db():
     async with engine.begin() as conn:

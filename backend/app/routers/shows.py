@@ -2,18 +2,23 @@
 Peblo TV Mini — Shows CRUD router.
 All endpoints require at least editor role (enforced, not declared).
 """
-from fastapi import BackgroundTasks, APIRouter, Depends, HTTPException, Query, status
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, or_
 from sqlalchemy.orm import selectinload
-from typing import Optional, List
+
+from app.auth import User, require_editor
 from app.database import get_db
-from app.auth import require_editor, User
-from app.models import Show, Season, Episode, Artwork, ContentStatus
-from app.services.publish import trigger_auto_publish
+from app.models import ContentStatus, Episode, Season, Show
 from app.schemas import (
-    ShowCreate, ShowUpdate, ShowResponse, ShowListResponse,
-    PaginatedResponse, SeasonResponse, SeasonCreate
+    PaginatedResponse,
+    SeasonCreate,
+    SeasonResponse,
+    ShowCreate,
+    ShowListResponse,
+    ShowResponse,
+    ShowUpdate,
 )
 
 router = APIRouter(prefix="/admin/shows", tags=["Shows"])
@@ -21,10 +26,10 @@ router = APIRouter(prefix="/admin/shows", tags=["Shows"])
 
 @router.get("", response_model=PaginatedResponse)
 async def list_shows(
-    q: Optional[str] = Query(None, description="Search by title"),
-    section: Optional[str] = Query(None, description="Filter by section"),
-    status_filter: Optional[str] = Query(None, alias="status", description="Filter by status"),
-    language: Optional[str] = Query(None, description="Filter by language"),
+    q: str | None = Query(None, description="Search by title"),
+    section: str | None = Query(None, description="Filter by section"),
+    status_filter: str | None = Query(None, alias="status", description="Filter by status"),
+    language: str | None = Query(None, description="Filter by language"),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     user: User = Depends(require_editor),
@@ -124,6 +129,7 @@ async def get_show(
 
 
 from app.services.audit import log_audit
+
 
 @router.post("", response_model=ShowResponse, status_code=status.HTTP_201_CREATED)
 async def create_show(

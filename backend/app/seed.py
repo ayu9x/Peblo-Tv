@@ -8,13 +8,14 @@ Handles:
   - Creating episodes with all fields
   - Storing as-is — validation report will surface the deliberate imperfections
 """
-import json
 import asyncio
+import json
 import os
-from sqlalchemy.ext.asyncio import AsyncSession
+
 from sqlalchemy import select
+
 from app.database import async_session_factory, engine
-from app.models import Show, Season, Episode, Artwork, ArtworkType, ContentStatus, Base
+from app.models import Artwork, ArtworkType, Base, ContentStatus, Episode, Season, Show
 
 
 async def seed_database():
@@ -35,7 +36,7 @@ async def seed_database():
         print("WARNING: seed_shows.json not found — skipping seed")
         return
 
-    with open(seed_path, "r") as f:
+    with open(seed_path, "r") as f:  # noqa: ASYNC230
         episodes_data = json.load(f)
 
     print(f"Seeding {len(episodes_data)} episode records...")

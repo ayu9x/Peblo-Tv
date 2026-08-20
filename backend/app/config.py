@@ -1,8 +1,8 @@
 """
 Peblo TV Mini — Application configuration via environment variables.
 """
+
 from pydantic_settings import BaseSettings
-from typing import Optional
 
 
 class Settings(BaseSettings):
@@ -18,11 +18,11 @@ class Settings(BaseSettings):
     STORAGE_PATH: str = "/app/storage"
 
     # R2 (Cloudflare) — only used when STORAGE_BACKEND=r2
-    R2_ACCOUNT_ID: Optional[str] = None
-    R2_ACCESS_KEY_ID: Optional[str] = None
-    R2_SECRET_ACCESS_KEY: Optional[str] = None
-    R2_BUCKET: Optional[str] = None
-    R2_ENDPOINT_URL: Optional[str] = None
+    R2_ACCOUNT_ID: str | None = None
+    R2_ACCESS_KEY_ID: str | None = None
+    R2_SECRET_ACCESS_KEY: str | None = None
+    R2_BUCKET: str | None = None
+    R2_ENDPOINT_URL: str | None = None
 
     # API
     API_HOST: str = "0.0.0.0"

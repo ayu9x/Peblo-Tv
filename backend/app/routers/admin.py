@@ -3,17 +3,19 @@ Peblo TV Mini — Admin router.
 Validation report and health endpoint.
 """
 import time
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.ext.asyncio import AsyncSession
+from datetime import datetime, timedelta, timezone
+
+import sqlalchemy.exc
+from fastapi import APIRouter, Depends
 from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth import User, require_admin, require_editor
 from app.database import get_db
-from app.auth import require_editor, require_admin, User
 from app.models import PublishRun, PublishStatus
-from app.schemas import ValidationReport, HealthResponse
+from app.schemas import HealthResponse, ValidationReport
 from app.services.validation import build_validation_report
 from app.storage import storage
-from app.config import settings
-from datetime import datetime, timedelta
 
 router = APIRouter(tags=["Admin"])
 
@@ -57,7 +59,7 @@ async def health_check(db: AsyncSession = Depends(get_db)):
     db_status = "connected"
     try:
         await db.execute(text("SELECT 1"))
-    except Exception:
+    except sqlalchemy.exc.SQLAlchemyError:
         db_status = "disconnected"
 
     # Check storage
@@ -67,7 +69,7 @@ async def health_check(db: AsyncSession = Depends(get_db)):
         test_key = "_health_check_test"
         await storage.put(test_key, b"ok", "text/plain")
         await storage.delete(test_key)
-    except Exception:
+    except (OSError, RuntimeError):
         storage_status = "inaccessible"
 
     # Check last publish
@@ -84,9 +86,9 @@ async def health_check(db: AsyncSession = Depends(get_db)):
         if last_run and last_run.finished_at:
             last_publish_str = last_run.finished_at.isoformat()
             # Alert if catalogue is >24h old
-            if datetime.utcnow() - last_run.finished_at > timedelta(hours=24):
+            if datetime.now(timezone.utc) - last_run.finished_at > timedelta(hours=24):
                 catalogue_stale = True
-    except Exception:
+    except sqlalchemy.exc.SQLAlchemyError:
         pass
 
     overall = "ok" if db_status == "connected" and storage_status == "accessible" else "degraded"
@@ -100,8 +102,10 @@ async def health_check(db: AsyncSession = Depends(get_db)):
         uptime_seconds=round(time.time() - _start_time, 1),
     )
 
-from typing import List, Any
+from typing import Any
+
 from pydantic import BaseModel
+
 
 class AuditLogResponse(BaseModel):
     id: int
@@ -115,7 +119,7 @@ class AuditLogResponse(BaseModel):
     class Config:
         from_attributes = True
 
-@router.get("/admin/audit-logs", response_model=List[AuditLogResponse])
+@router.get("/admin/audit-logs", response_model=list[AuditLogResponse])
 async def get_audit_logs(
     limit: int = 50,
     user: User = Depends(require_admin),

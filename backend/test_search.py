@@ -1,6 +1,8 @@
 import asyncio
+
 from app.database import async_session
 from app.routers.catalog import search_catalogue
+
 
 async def main():
     async with async_session() as db:

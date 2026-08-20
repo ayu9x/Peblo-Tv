@@ -9,9 +9,11 @@ To switch from local disk to R2, change STORAGE_BACKEND=r2 in .env
 and set the R2_* credentials. No code changes needed.
 """
 import os
-import aiofiles
 from abc import ABC, abstractmethod
-from typing import Optional
+
+import aiofiles
+import botocore.exceptions
+
 from app.config import settings
 
 
@@ -31,7 +33,7 @@ class StorageBackend(ABC):
         ...
 
     @abstractmethod
-    async def get(self, key: str) -> Optional[bytes]:
+    async def get(self, key: str) -> bytes | None:
         """Retrieve data for the given key. Returns None if not found."""
         ...
 
@@ -72,7 +74,7 @@ class LocalStorage(StorageBackend):
             await f.write(data)
         return key
 
-    async def get(self, key: str) -> Optional[bytes]:
+    async def get(self, key: str) -> bytes | None:
         path = self._full_path(key)
         if not os.path.exists(path):
             return None
@@ -85,7 +87,7 @@ class LocalStorage(StorageBackend):
             os.remove(path)
 
     def get_url(self, key: str) -> str:
-        if key.startswith("http://") or key.startswith("https://"):
+        if key.startswith(("http://", "https://")):
             return key
         return f"/storage/{key}"
 
@@ -126,7 +128,7 @@ class R2Storage(StorageBackend):
         )
         return key
 
-    async def get(self, key: str) -> Optional[bytes]:
+    async def get(self, key: str) -> bytes | None:
         try:
             response = self.client.get_object(Bucket=self.bucket, Key=key)
             return response["Body"].read()
@@ -144,7 +146,7 @@ class R2Storage(StorageBackend):
         try:
             self.client.head_object(Bucket=self.bucket, Key=key)
             return True
-        except Exception:
+        except botocore.exceptions.ClientError:
             return False
 
 

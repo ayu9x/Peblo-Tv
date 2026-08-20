@@ -1,7 +1,10 @@
 import asyncio
+
+from sqlalchemy import insert
+
 from app.database import async_session_factory
 from app.models import Artwork
-from sqlalchemy import insert
+
 
 async def main():
     async with async_session_factory() as db:

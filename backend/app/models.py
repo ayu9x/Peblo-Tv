@@ -5,13 +5,23 @@ Schema: shows → seasons → episodes, artwork records, publish runs.
 Indexes are justified in comments.
 """
 import enum
-from datetime import datetime
+from datetime import datetime, timezone
+
 from sqlalchemy import (
-    Column, Integer, String, Text, DateTime, ForeignKey, Enum,
-    JSON, UniqueConstraint, Index, Boolean, func
+    JSON,
+    Column,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
+
 from app.database import Base
 
 
@@ -45,8 +55,8 @@ class Show(Base):
     # Categories stored as JSON array — queried via contains for filtering
     categories = Column(JSON, nullable=False, default=list)
     status = Column(Enum(ContentStatus), nullable=False, default=ContentStatus.draft)
-    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
-    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
     # Relationships
     seasons = relationship("Season", back_populates="show", cascade="all, delete-orphan",
@@ -68,7 +78,7 @@ class Season(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     show_id = Column(Integer, ForeignKey("shows.id", ondelete="CASCADE"), nullable=False)
     season_number = Column(Integer, nullable=False)
-    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    created_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
 
     # Relationships
     show = relationship("Show", back_populates="seasons")
@@ -95,8 +105,8 @@ class Episode(Base):
     # Content group links language variants — (content_group, language) must be unique
     content_group = Column(String(255), nullable=False)
     status = Column(Enum(ContentStatus), nullable=False, default=ContentStatus.draft)
-    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
-    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
     # Relationships
     show = relationship("Show", back_populates="episodes")
@@ -128,7 +138,7 @@ class Artwork(Base):
     width = Column(Integer, nullable=False)
     height = Column(Integer, nullable=False)
     content_type = Column(String(50), nullable=False)
-    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    created_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
 
     # Relationships
     show = relationship("Show", back_populates="artworks", foreign_keys=[show_id])
@@ -145,7 +155,7 @@ class PublishRun(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     triggered_by = Column(String(50), nullable=False)  # "admin" or username
-    started_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    started_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
     finished_at = Column(DateTime, nullable=True)
     status = Column(Enum(PublishStatus), nullable=False, default=PublishStatus.running)
     show_count = Column(Integer, nullable=True)
@@ -167,5 +177,5 @@ class AuditLog(Base):
     entity_id = Column(Integer, nullable=False)
     action = Column(String(50), nullable=False) # 'CREATE', 'UPDATE', 'DELETE'
     changed_by = Column(String(50), nullable=False)
-    changed_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    changed_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
     changes = Column(JSONB, nullable=True) # Contains the diff or new state

@@ -2,10 +2,10 @@
 Peblo TV Mini — Pydantic schemas for request/response validation.
 All validation happens server-side — client-side validation is a UX convenience only.
 """
-from pydantic import BaseModel, Field, field_validator
-from typing import Optional, List
 from datetime import datetime
 from enum import Enum
+
+from pydantic import BaseModel, Field, field_validator
 
 # Allowed values from reference.json
 ALLOWED_SECTIONS = ["featured", "series", "minisodes", "songs"]
@@ -41,15 +41,15 @@ class PublishStatusEnum(str, Enum):
 class ArtworkResponse(BaseModel):
     id: int
     show_id: int
-    episode_id: Optional[int] = None
+    episode_id: int | None = None
     artwork_type: str
     storage_path: str
-    original_filename: Optional[str] = None
+    original_filename: str | None = None
     file_size_bytes: int
     width: int
     height: int
     content_type: str
-    url: Optional[str] = None
+    url: str | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}
@@ -62,7 +62,7 @@ class EpisodeCreate(BaseModel):
     season_number: int
     episode_number: int = Field(ge=0)
     episode_title: str = Field(min_length=1, max_length=255)
-    duration_seconds: Optional[int] = Field(None, ge=0)
+    duration_seconds: int | None = Field(None, ge=0)
     language: str = Field(default="en")
     content_group: str = Field(min_length=1, max_length=255)
     status: ContentStatus = ContentStatus.draft
@@ -76,12 +76,12 @@ class EpisodeCreate(BaseModel):
 
 
 class EpisodeUpdate(BaseModel):
-    episode_number: Optional[int] = Field(None, ge=0)
-    episode_title: Optional[str] = Field(None, min_length=1, max_length=255)
-    duration_seconds: Optional[int] = Field(None, ge=0)
-    language: Optional[str] = None
-    content_group: Optional[str] = Field(None, min_length=1, max_length=255)
-    status: Optional[ContentStatus] = None
+    episode_number: int | None = Field(None, ge=0)
+    episode_title: str | None = Field(None, min_length=1, max_length=255)
+    duration_seconds: int | None = Field(None, ge=0)
+    language: str | None = None
+    content_group: str | None = Field(None, min_length=1, max_length=255)
+    status: ContentStatus | None = None
 
     @field_validator("language")
     @classmethod
@@ -97,11 +97,11 @@ class EpisodeResponse(BaseModel):
     season_id: int
     episode_number: int
     episode_title: str
-    duration_seconds: Optional[int] = None
+    duration_seconds: int | None = None
     language: str
     content_group: str
     status: str
-    artworks: List[ArtworkResponse] = []
+    artworks: list[ArtworkResponse] = []
     created_at: datetime
     updated_at: datetime
 
@@ -119,7 +119,7 @@ class SeasonResponse(BaseModel):
     id: int
     show_id: int
     season_number: int
-    episodes: List[EpisodeResponse] = []
+    episodes: list[EpisodeResponse] = []
     created_at: datetime
 
     model_config = {"from_attributes": True}
@@ -130,9 +130,9 @@ class SeasonResponse(BaseModel):
 class ShowCreate(BaseModel):
     title: str = Field(min_length=1, max_length=255)
     slug: str = Field(min_length=1, max_length=255)
-    synopsis: Optional[str] = None
-    section: Optional[str] = None
-    categories: List[str] = []
+    synopsis: str | None = None
+    section: str | None = None
+    categories: list[str] = []
     status: ContentStatus = ContentStatus.draft
 
     @field_validator("section")
@@ -157,12 +157,12 @@ class ShowCreate(BaseModel):
 
 
 class ShowUpdate(BaseModel):
-    title: Optional[str] = Field(None, min_length=1, max_length=255)
-    slug: Optional[str] = Field(None, min_length=1, max_length=255)
-    synopsis: Optional[str] = None
-    section: Optional[str] = None
-    categories: Optional[List[str]] = None
-    status: Optional[ContentStatus] = None
+    title: str | None = Field(None, min_length=1, max_length=255)
+    slug: str | None = Field(None, min_length=1, max_length=255)
+    synopsis: str | None = None
+    section: str | None = None
+    categories: list[str] | None = None
+    status: ContentStatus | None = None
 
     @field_validator("section")
     @classmethod
@@ -190,12 +190,12 @@ class ShowResponse(BaseModel):
     id: int
     title: str
     slug: str
-    synopsis: Optional[str] = None
-    section: Optional[str] = None
-    categories: List[str] = []
+    synopsis: str | None = None
+    section: str | None = None
+    categories: list[str] = []
     status: str
-    seasons: List[SeasonResponse] = []
-    artworks: List[ArtworkResponse] = []
+    seasons: list[SeasonResponse] = []
+    artworks: list[ArtworkResponse] = []
     created_at: datetime
     updated_at: datetime
 
@@ -206,12 +206,12 @@ class ShowListResponse(BaseModel):
     id: int
     title: str
     slug: str
-    synopsis: Optional[str] = None
-    section: Optional[str] = None
-    categories: List[str] = []
+    synopsis: str | None = None
+    section: str | None = None
+    categories: list[str] = []
     status: str
-    episode_count: Optional[int] = 0
-    languages: Optional[List[str]] = []
+    episode_count: int | None = 0
+    languages: list[str] | None = []
     created_at: datetime
     updated_at: datetime
 
@@ -224,13 +224,13 @@ class PublishRunResponse(BaseModel):
     id: int
     triggered_by: str
     started_at: datetime
-    finished_at: Optional[datetime] = None
+    finished_at: datetime | None = None
     status: str
-    show_count: Optional[int] = None
-    episode_count: Optional[int] = None
-    catalogue_path: Optional[str] = None
-    catalogue_version: Optional[int] = None
-    error_message: Optional[str] = None
+    show_count: int | None = None
+    episode_count: int | None = None
+    catalogue_path: str | None = None
+    catalogue_version: int | None = None
+    error_message: str | None = None
 
     model_config = {"from_attributes": True}
 
@@ -242,8 +242,8 @@ class ValidationIssue(BaseModel):
     show_title: str
     show_slug: str
     show_id: int
-    episode_id: Optional[int] = None
-    episode_title: Optional[str] = None
+    episode_id: int | None = None
+    episode_title: str | None = None
     message: str
     suggestion: str
 
@@ -252,7 +252,7 @@ class ValidationReport(BaseModel):
     is_publishable: bool
     blocking_count: int
     warning_count: int
-    issues: List[ValidationIssue]
+    issues: list[ValidationIssue]
 
 
 # ---------- Catalogue ----------
@@ -261,7 +261,7 @@ class CatalogueEpisode(BaseModel):
     episode_number: int
     episode_title: str
     duration_seconds: int
-    languages: List[str]
+    languages: list[str]
     content_group: str
     is_trailer: bool = False
     artwork: dict = {}  # {poster: url, banner: url, thumbnail: url}
@@ -269,30 +269,30 @@ class CatalogueEpisode(BaseModel):
 
 class CatalogueSeason(BaseModel):
     season_number: int
-    episodes: List[CatalogueEpisode]
+    episodes: list[CatalogueEpisode]
 
 
 class CatalogueShow(BaseModel):
     title: str
     slug: str
-    synopsis: Optional[str] = None
+    synopsis: str | None = None
     section: str
-    categories: List[str]
-    seasons: List[CatalogueSeason]
+    categories: list[str]
+    seasons: list[CatalogueSeason]
     artwork: dict = {}  # Show-level artwork
-    created_at: Optional[str] = None
+    created_at: str | None = None
 
 
 class CatalogueSection(BaseModel):
     section: str
-    shows: List[CatalogueShow]
+    shows: list[CatalogueShow]
 
 
 class Catalogue(BaseModel):
     version: int
     published_at: str
     published_by: str
-    sections: List[CatalogueSection]
+    sections: list[CatalogueSection]
     total_shows: int
     total_episodes: int
 
@@ -300,7 +300,7 @@ class Catalogue(BaseModel):
 # ---------- Pagination ----------
 
 class PaginatedResponse(BaseModel):
-    items: List[ShowListResponse]
+    items: list[ShowListResponse]
     total: int
     page: int
     page_size: int
@@ -313,6 +313,6 @@ class HealthResponse(BaseModel):
     status: str
     db: str
     storage: str
-    last_publish: Optional[str] = None
+    last_publish: str | None = None
     catalogue_stale: bool = False
     uptime_seconds: float

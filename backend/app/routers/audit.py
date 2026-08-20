@@ -1,13 +1,14 @@
-from fastapi import APIRouter, Depends
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from app.database import get_db
-from app.auth import User, require_admin
-from app.models import AuditLog
-from typing import List
-from pydantic import BaseModel, ConfigDict
 import datetime
-from typing import Optional, Any
+from typing import Any
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth import User, require_admin
+from app.database import get_db
+from app.models import AuditLog
 
 router = APIRouter(prefix="/admin/audit-logs", tags=["Audit Logs"])
 
@@ -18,11 +19,11 @@ class AuditLogSchema(BaseModel):
     action: str
     changed_by: str
     changed_at: datetime.datetime
-    changes: Optional[Any] = None
+    changes: Any | None = None
     
     model_config = ConfigDict(from_attributes=True)
 
-@router.get("", response_model=List[AuditLogSchema])
+@router.get("", response_model=list[AuditLogSchema])
 async def get_audit_logs(
     limit: int = 100,
     db: AsyncSession = Depends(get_db),
