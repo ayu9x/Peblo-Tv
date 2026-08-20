@@ -57,6 +57,18 @@ export default function ShowEdit() {
   const { isEditor } = useAuth();
   const isNew = id === 'new';
 
+  if (!isNew && isNaN(Number(id))) {
+    return (
+      <div className="flex h-[50vh] items-center justify-center text-center">
+        <div>
+          <h2 className="text-2xl font-semibold text-destructive">Invalid Show ID</h2>
+          <p className="mt-2 text-muted-foreground">The URL must contain a valid numeric show ID.</p>
+          <Button className="mt-4" onClick={() => navigate('/shows')}>Return to Shows</Button>
+        </div>
+      </div>
+    );
+  }
+
   const [episodeEditorOpen, setEpisodeEditorOpen] = useState(false);
   const [selectedEpisode, setSelectedEpisode] = useState<any>(undefined);
 

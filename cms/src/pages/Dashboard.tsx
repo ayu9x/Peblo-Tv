@@ -139,7 +139,7 @@ export default function Dashboard() {
                         </p>
                       </div>
                     </div>
-                    <Button variant="outline" size="sm" onClick={() => navigate(`/shows/${issue.show_slug}`)}>
+                    <Button variant="outline" size="sm" onClick={() => navigate(`/shows/${issue.show_id}`)}>
                       Fix
                     </Button>
                   </div>
